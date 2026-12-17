@@ -11,10 +11,11 @@ import {
   runTransaction,
   serverTimestamp,
   updateDoc,
+  setDoc,
   addDoc,
   DocumentSnapshot
 } from '../firebase/firestore';
-import { uploadPatientAttachment } from '../firebase/storage';
+import { uploadAttachmentComplete } from './attachmentsService';
 import { callFunction } from '../firebase/functions';
 import { db } from '../firebase/config';
 import { PatientRecord, PatientOutcome, TriageCategory, PatientStatus } from '../types/hms';
@@ -210,12 +211,12 @@ export const addPatientTransaction = async (
   const bpSys = parseInt(bpParts[0], 10) || 120;
   const bpDia = parseInt(bpParts[1], 10) || 80;
 
-  const { erNumber } = await runTransaction(db, async (tx) => {
+  const { erNumber, patientPayload, assignedBedLabel } = await runTransaction(db, async (tx) => {
     const counterSnap = await tx.get(counterRef);
     const nextSeq = counterSnap.exists() ? Number(counterSnap.data().seq || 0) + 1 : 1;
     const generatedErNumber = `${deptCode || 'ER'}-${year}-${String(nextSeq).padStart(6, '0')}`;
 
-    let assignedBedLabel: string | null = input.bed || null;
+    let resolvedBedLabel: string | null = input.bed || null;
     let assignedBedId: string | null = input.bedId || null;
 
     if (bedRef) {
@@ -225,7 +226,7 @@ export const addPatientTransaction = async (
         if (bedData.patientId && bedData.patientId !== patientRef.id) {
           throw new Error(`Bed ${bedData.label || bedData.code} was just occupied by another patient.`);
         }
-        assignedBedLabel = bedData.label || bedData.code || assignedBedLabel;
+        resolvedBedLabel = bedData.label || bedData.code || resolvedBedLabel;
         tx.update(bedRef, {
           patientId: patientRef.id,
           patientName: input.name,
@@ -242,7 +243,7 @@ export const addPatientTransaction = async (
 
     const arrivalDate = input.arrivalDateTime ? new Date(input.arrivalDateTime) : new Date();
 
-    const patientPayload = {
+    const payload = {
       departmentId,
       erNumber: generatedErNumber,
       demographics: {
@@ -281,7 +282,7 @@ export const addPatientTransaction = async (
       triage: input.triageCategory,
       triageReason: input.triageReason || input.chiefComplaint,
       status: input.triageCategory === 'Red' ? 'Critical' : input.status || 'Under Observation',
-      bed: assignedBedLabel,
+      bed: resolvedBedLabel,
       bedId: assignedBedId,
       assignedPgUid: input.assignedPgId || actor.uid,
       assignedPgName: input.assignedPg || actor.name,
@@ -311,48 +312,61 @@ export const addPatientTransaction = async (
       lastStatusAt: serverTimestamp()
     };
 
-    tx.set(patientRef, patientPayload);
+    tx.set(patientRef, payload);
 
-    tx.set(vitalRef, {
+    return {
+      erNumber: generatedErNumber,
+      patientPayload: payload,
+      assignedBedLabel: resolvedBedLabel
+    };
+  });
+
+  // Write initial vitals, registration note, and activity AFTER patient doc is committed
+  await Promise.all([
+    setDoc(vitalRef, {
       ...patientPayload.initialVitals,
       recordedBy: actor.uid,
       recordedByName: actor.name,
       createdAt: serverTimestamp()
-    });
-
-    tx.set(noteRef, {
+    }),
+    setDoc(noteRef, {
       text: `Patient registered and triaged as ${input.triageCategory}. Bed assigned: ${assignedBedLabel || 'Triage Area'}.`,
       author: `${actor.name} (${actor.roleTitle || 'Clinical'})`,
       createdBy: actor.uid,
       createdAt: serverTimestamp()
-    });
-
-    tx.set(activityRef, {
+    }),
+    setDoc(activityRef, {
       departmentId,
       text: `registered new arrival (Triage: ${input.triageCategory}, Bed: ${assignedBedLabel || 'Unassigned'})`,
       authorName: actor.name,
       patientId: patientRef.id,
       patientName: input.name.trim(),
-      patientER: generatedErNumber,
+      patientER: erNumber,
       type: input.triageCategory === 'Red' ? 'critical' : 'arrival',
       actorUid: actor.uid,
       createdAt: serverTimestamp()
-    });
+    })
+  ]);
 
-    return { erNumber: generatedErNumber };
-  });
-
-  // Upload attachments after patient doc is created
+  // Upload attachments via private S3 /api/rpc after patient doc exists (non-fatal if S3 not ready)
   if (files && files.length > 0) {
-    const uploaded = [];
+    const todayIso = new Date().toISOString().slice(0, 10);
     for (let i = 0; i < files.length; i++) {
-      const att = await uploadPatientAttachment(patientRef.id, files[i], actor.uid, onUploadProgress);
-      uploaded.push(att);
+      try {
+        await uploadAttachmentComplete({
+          patientId: patientRef.id,
+          file: files[i],
+          category: 'Other',
+          title: files[i].name.replace(/\.[^.]+$/, ''),
+          note: 'Uploaded during ER registration',
+          reportDate: todayIso,
+          tags: ['Intake'],
+          onProgress: onUploadProgress
+        });
+      } catch (err) {
+        console.warn('Initial S3 attachment upload skipped:', err);
+      }
     }
-    await updateDoc(patientRef, {
-      attachments: uploaded,
-      updatedAt: serverTimestamp()
-    });
   }
 
   return { id: patientRef.id, erNumber };
@@ -607,19 +621,29 @@ export const addAttachmentsToPatient = async (
   patientId: string,
   currentAttachments: any[],
   files: File[],
-  uploadedBy: string
+  _uploadedBy: string
 ) => {
+  const todayIso = new Date().toISOString().slice(0, 10);
   const uploaded = [];
   for (const file of files) {
-    const item = await uploadPatientAttachment(patientId, file, uploadedBy);
-    uploaded.push(item);
+    const res = await uploadAttachmentComplete({
+      patientId,
+      file,
+      category: 'Other',
+      title: file.name.replace(/\.[^.]+$/, ''),
+      note: 'Uploaded to patient record',
+      reportDate: todayIso,
+      tags: []
+    });
+    uploaded.push({
+      attachmentId: res.attachmentId,
+      name: file.name,
+      contentType: file.type,
+      size: file.size,
+      uploadedAt: new Date().toISOString()
+    });
   }
-  const merged = [...(currentAttachments || []), ...uploaded];
-  await updateDoc(doc(db, 'patients', patientId), {
-    attachments: merged,
-    updatedAt: serverTimestamp()
-  });
-  return merged;
+  return [...(currentAttachments || []), ...uploaded];
 };
 
 export const logPatientView = async (patientId: string) => {

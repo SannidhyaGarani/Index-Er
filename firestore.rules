@@ -108,7 +108,7 @@ service cloud.firestore {
       allow read: if sameDept(resource.data.departmentId)
         && (resource.data.isDeleted == false || isHodOf(resource.data.departmentId) || isSuperAdmin());
 
-      allow create: if (isStaffOf(request.resource.data.departmentId) || isHodOf(request.resource.data.departmentId))
+      allow create: if (isStaffOf(request.resource.data.departmentId) || isHodOf(request.resource.data.departmentId) || isSuperAdmin())
         && validPatientCreate(request.resource.data);
 
       allow update: if sameDept(resource.data.departmentId)

@@ -2,8 +2,7 @@ import { initializeApp, getApps, getApp, FirebaseApp } from 'firebase/app';
 import { getAuth, connectAuthEmulator, browserLocalPersistence, setPersistence, Auth } from 'firebase/auth';
 import {
   initializeFirestore,
-  persistentLocalCache,
-  persistentMultipleTabManager,
+  memoryLocalCache,
   connectFirestoreEmulator,
   getFirestore,
   Firestore
@@ -55,14 +54,12 @@ if (typeof window !== 'undefined') {
   });
 }
 
-// Firestore with multi-tab offline persistence
+// Firestore with memoryLocalCache (avoids Firebase 10.14.1 multi-tab IndexedDB assertion failures)
 let dbInstance: Firestore;
 if (isNewApp) {
   try {
     dbInstance = initializeFirestore(app, {
-      localCache: persistentLocalCache({
-        tabManager: persistentMultipleTabManager()
-      })
+      localCache: memoryLocalCache()
     });
   } catch {
     dbInstance = getFirestore(app);
