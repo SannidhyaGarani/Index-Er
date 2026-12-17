@@ -1,0 +1,222 @@
+================================================================================
+INDEX ER - HOSPITAL MANAGEMENT SYSTEM (INDEX SUPERSPECIALITY HOSPITAL, INDORE)
+COMPLETE VERCEL + FIREBASE + S3 SETUP GUIDE & WHY ADMIN SIGNUP WAS FAILING
+================================================================================
+
+--------------------------------------------------------------------------------
+PART 1: WHY ADMIN SIGNUP (/temp-admin-signup) WAS NOT WORKING
+--------------------------------------------------------------------------------
+
+Issue 1: Firebase Cloud Functions CORS / 404 Error (ALREADY FIXED IN CODE)
+- Earlier, the app called Firebase Cloud Functions:
+  https://asia-south1-index-5a2b0.cloudfunctions.net/bootstrapFirstAdmin
+- Firebase Cloud Functions v2 ONLY deploy if your Firebase project is on the
+  PAID "Blaze" plan. Because it wasn't deployed on Firebase, Google returned a
+  404 gateway error without CORS headers, which the browser showed as a CORS error.
+- FIX APPLIED: We replaced Firebase Cloud Functions with a single Vercel
+  Serverless Function (/api/rpc -> api/rpc.ts). Your Vercel Free (Hobby) plan
+  allows up to 12 functions, and this uses only 1 function with ZERO CORS issues.
+
+Issue 2: Running "npm run dev" on http://localhost:5173 Does NOT Run /api/rpc
+- Plain Vite ("npm run dev") only serves frontend files (React). It cannot run
+  Vercel's backend file "api/rpc.ts".
+- Calling /temp-admin-signup on http://localhost:5173 under "npm run dev" will
+  fail with 404 / "Backend API (/api/rpc) is not running locally".
+- SOLUTION: Always open /temp-admin-signup on your DEPLOYED Vercel URL:
+    https://YOUR-VERCEL-APP.vercel.app/temp-admin-signup
+  (OR locally run "npx vercel dev" instead of "npm run dev".)
+
+Issue 3: Missing FIREBASE_SERVICE_ACCOUNT_JSON in Vercel Environment Variables
+- Creating an Admin account, setting custom roles (superAdmin / hod / staff),
+  and creating HOD/Staff logins from the dashboard requires Firebase Admin SDK
+  credentials on the server (api/rpc.ts).
+- Until you paste FIREBASE_SERVICE_ACCOUNT_JSON into Vercel's Environment
+  Variables and REDEPLOY, /temp-admin-signup will reject requests with:
+  "Server is missing FIREBASE_SERVICE_ACCOUNT_JSON..."
+
+Issue 4: Firebase Console Setup Not Enabled Yet (Spark Free Plan)
+- Even with Vercel env vars set, Firebase Console (project: index-5a2b0) MUST have:
+  1. Email/Password Sign-In enabled in Firebase Authentication.
+  2. Firestore Database created (recommended region: asia-south1 / Mumbai).
+  3. Firestore Security Rules published (from firestore.rules).
+
+Issue 5: A Super Admin Already Exists in Firestore
+- For security, /temp-admin-signup ONLY creates the VERY FIRST Super Admin.
+- If a document with role == "superAdmin" already exists inside Firestore
+  collection "users", it will block signup with "already-exists".
+- In that case, sign in directly at /admin/login with that existing account.
+
+
+--------------------------------------------------------------------------------
+PART 2: WHAT YOU MUST DO IN FIREBASE CONSOLE (PROJECT: index-5a2b0)
+--------------------------------------------------------------------------------
+All of these work on Firebase's FREE Spark plan (NO credit card required):
+
+1. Open Firebase Console: https://console.firebase.google.com/ -> select "index-5a2b0"
+
+2. Enable Email/Password Login:
+   - Left menu: Build -> Authentication -> Get started (if first time)
+   - Click "Sign-in method" tab -> Click "Email/Password"
+   - Turn ON "Email/Password" (leave "Email link" off) -> Click Save
+
+3. Create Firestore Database (skip if already created):
+   - Left menu: Build -> Firestore Database -> Create database
+   - Choose Location: asia-south1 (Mumbai)
+   - Choose "Start in production mode" -> Create
+
+4. Publish Firestore Security Rules:
+   - In Firestore Database -> Click the "Rules" tab
+   - Open "firestore.rules" from this project folder in Notepad/VS Code
+   - Copy ALL of firestore.rules -> Paste into the Firebase Rules editor
+   - Click "Publish"
+
+5. Download Firebase Service Account Key (for Vercel Backend):
+   - Top left next to "Project Overview", click the Gear icon -> Project settings
+   - Click the "Service accounts" tab
+   - Make sure "Node.js" is selected -> Click "Generate new private key" -> Confirm
+   - A JSON file will download to your computer (keep this file PRIVATE; NEVER
+     upload it to GitHub!)
+
+
+--------------------------------------------------------------------------------
+PART 3: WHAT YOU MUST DO IN VERCEL (FREE HOBBY PLAN)
+--------------------------------------------------------------------------------
+
+1. Go to https://vercel.com/new and log in with GitHub.
+2. Import repository: SannidhyaGarani/Index-Er
+3. Check Project Configuration on the import screen:
+   - Framework Preset: Vite
+   - Root Directory: ./
+   - Build Command: npm run build
+   - Output Directory: dist
+   - Install Command: npm install
+4. Open "Environment Variables" (before clicking Deploy, OR later under:
+   Vercel Project -> Settings -> Environment Variables):
+
+=== WHERE TO ADD FIREBASE VALUES IN VERCEL ===
+
+REQUIRED FOR BACKEND (/api/rpc — Admin Signup, HOD/Staff Login Creation, Audits):
+  Key:   FIREBASE_SERVICE_ACCOUNT_JSON
+  Value: Open the downloaded Firebase Service Account .json file in Notepad,
+         copy the ENTIRE text from { to }, and paste it here.
+  Env:   Check Production, Preview, Development -> Click Save.
+
+  [Alternative if Vercel rejects multi-line JSON]:
+  Instead of FIREBASE_SERVICE_ACCOUNT_JSON, add these 3 separate keys using
+  the matching values inside that downloaded .json file:
+    FIREBASE_PROJECT_ID   = index-5a2b0
+    FIREBASE_CLIENT_EMAIL = (copy "client_email" from the .json file)
+    FIREBASE_PRIVATE_KEY  = (copy "private_key" from the .json file)
+
+OPTIONAL FRONTEND FIREBASE OVERRIDES (already pre-filled in src/firebase/config.ts):
+  You do NOT have to add these unless you switch Firebase projects later,
+  because index-5a2b0 public config is already set as fallback:
+    VITE_FIREBASE_API_KEY
+    VITE_FIREBASE_AUTH_DOMAIN
+    VITE_FIREBASE_PROJECT_ID
+    VITE_FIREBASE_STORAGE_BUCKET
+    VITE_FIREBASE_MESSAGING_SENDER_ID
+    VITE_FIREBASE_APP_ID
+    VITE_FIREBASE_MEASUREMENT_ID
+
+=== WHERE TO ADD AWS S3 BUCKET ID & KEYS IN VERCEL ===
+(Needed for Patient Reports / Attachments upload & viewer)
+
+In the SAME Vercel page (Project -> Settings -> Environment Variables), add:
+
+  1. Key:   S3_BUCKET
+     Value: Your exact AWS S3 bucket name ONLY
+            Example: index-er-reports
+            (Do NOT include "s3://" or "https://" or ARN — just the bucket name!)
+
+  2. Key:   S3_REGION
+     Value: ap-south-1
+            (Or whichever AWS region your bucket was created in)
+
+  3. Key:   AWS_ACCESS_KEY_ID
+     Value: Your IAM User Access Key ID (starts with AKIA...)
+
+  4. Key:   AWS_SECRET_ACCESS_KEY
+     Value: Your IAM User Secret Access Key
+
+  Env: Check Production, Preview, Development for ALL 4 variables -> Save.
+
+=== AWS S3 BUCKET CORS SETTING (REQUIRED FOR UPLOADING REPORTS FROM BROWSER) ===
+Even with keys in Vercel, your browser uploads photos/PDFs directly to S3.
+In AWS S3 Console -> Open your bucket -> Permissions tab -> Scroll down to
+"Cross-origin resource sharing (CORS)" -> Click Edit -> Paste this JSON:
+
+[
+  {
+    "AllowedHeaders": ["*"],
+    "AllowedMethods": ["GET", "PUT", "HEAD"],
+    "AllowedOrigins": [
+      "https://*.vercel.app",
+      "http://localhost:5173"
+    ],
+    "ExposeHeaders": ["ETag"],
+    "MaxAgeSeconds": 3000
+  }
+]
+
+Click "Save changes".
+
+5. REDEPLOY ON VERCEL (VERY IMPORTANT!):
+   - Changing Environment Variables in Vercel does NOT update the running site
+     until you redeploy!
+   - Go to Vercel Project -> "Deployments" tab -> Click the "..." icon next to
+     your latest deployment -> Click "Redeploy".
+
+
+--------------------------------------------------------------------------------
+PART 4: STEP-BY-STEP TESTING AFTER VERCEL REDEPLOYS
+--------------------------------------------------------------------------------
+
+Step 1: Open Temporary Admin Signup
+  Go to: https://YOUR-VERCEL-URL.vercel.app/temp-admin-signup
+  - Fill in:
+      Full Name: Hospital Super Admin
+      Email:     admin@indexhospital.in   (or any email you want)
+      Password:  (at least 6 characters)
+  - Click "Create Super Admin & Open Panel".
+  - It will create the Admin account in Firebase Auth + Firestore, create
+    Emergency Department (dept-er) + 28 ER beds, and log you in automatically.
+
+Step 2: Create HOD & Staff Logins from Super Admin Panel
+  - Inside Super Admin Dashboard, click "Add HOD / Staff Login".
+  - Create ER HOD:
+      Name: Dr. Deepak Sharma
+      Email + Password (you choose)
+      Role: hod
+      Department: Emergency Department (dept-er)
+  - Create Staff / PGs:
+      Name + Email + Password
+      Role: staff
+      Department: dept-er
+
+Step 3: Test All 3 Login Routes
+  - Super Admin Login -> https://YOUR-VERCEL-URL.vercel.app/admin/login
+  - ER HOD Login      -> https://YOUR-VERCEL-URL.vercel.app/hod/login
+  - Staff / PG Login  -> https://YOUR-VERCEL-URL.vercel.app/staff/login
+
+Step 4: Delete Temporary Admin Signup Page
+  - Once your Admin, HOD, and initial Staff logins are created, ask me:
+    "delete the temporary admin signup page"
+  - I will remove TempAdminSignupPage.jsx and its route and push the update to
+    GitHub so Vercel auto-redeploys without that setup page.
+
+
+--------------------------------------------------------------------------------
+QUICK TROUBLESHOOTING IF SOMETHING FAILS ON VERCEL
+--------------------------------------------------------------------------------
+- Error: "Missing FIREBASE_SERVICE_ACCOUNT_JSON"
+  -> You added it after deploying, or forgot to click Redeploy in Vercel.
+- Error: "auth/operation-not-allowed"
+  -> Go to Firebase Console -> Authentication -> Sign-in method -> Enable Email/Password.
+- Error: "Missing or insufficient permissions" in dashboard
+  -> Go to Firebase Console -> Firestore Database -> Rules -> Publish firestore.rules.
+- Error: "S3_BUCKET environment variable is not configured"
+  -> Add S3_BUCKET, S3_REGION, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY in Vercel and Redeploy.
+- S3 upload fails in browser with Network/CORS error on Reports tab
+  -> Add the CORS JSON in AWS S3 Bucket -> Permissions -> CORS (shown in Part 3).
+================================================================================

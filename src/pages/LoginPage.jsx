@@ -21,7 +21,7 @@ const PORTAL_META = {
     icon: ShieldAlert,
     accent: 'from-purple-600 to-indigo-600',
     badgeClass: 'bg-purple-500/20 text-purple-300 border-purple-500/40',
-    defaultEmail: 'admin@indexhospital.org',
+    defaultEmail: 'admin@indexhospital.in',
     helper: 'Sign in with the fixed Hospital Super Admin credentials.'
   },
   [ROLES.HOD]: {
