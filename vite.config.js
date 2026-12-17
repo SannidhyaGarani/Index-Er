@@ -1,18 +1,47 @@
-import { defineConfig } from 'vite'
-import react from '@vitejs/plugin-react'
+import { defineConfig, loadEnv } from 'vite';
+import react from '@vitejs/plugin-react';
+
+function localVercelApiPlugin() {
+  return {
+    name: 'local-vercel-api-rpc',
+    configureServer(server) {
+      const env = loadEnv('development', process.cwd(), '');
+      for (const [k, v] of Object.entries(env)) {
+        if (v && !process.env[k]) {
+          process.env[k] = v;
+        }
+      }
+
+      server.middlewares.use('/api/rpc', async (req, res) => {
+        try {
+          const mod = await server.ssrLoadModule('/api/rpc.ts');
+          await mod.default(req, res);
+        } catch (err) {
+          console.error('[Local /api/rpc error]', err);
+          if (!res.headersSent) {
+            res.statusCode = 500;
+            res.setHeader('Content-Type', 'application/json; charset=utf-8');
+            res.end(
+              JSON.stringify({
+                ok: false,
+                error: {
+                  code: 'internal',
+                  message: err?.message || 'Local /api/rpc execution failed.'
+                }
+              })
+            );
+          }
+        }
+      });
+    }
+  };
+}
 
 // https://vitejs.dev/config/
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), localVercelApiPlugin()],
   server: {
     port: 5173,
-    host: true,
-    proxy: {
-      '/api': {
-        target: 'http://127.0.0.1:3000',
-        changeOrigin: true
-      }
-    }
+    host: true
   }
-})
-
+});
