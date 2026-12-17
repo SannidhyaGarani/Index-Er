@@ -1,0 +1,31 @@
+# Dependencies & build outputs
+node_modules/
+dist/
+.vercel/
+.firebase/
+*.log
+
+# Local environment secrets (never push secrets to GitHub)
+.env
+.env.local
+.env.development
+.env.production
+.env.emulator
+.env.*.local
+*serviceAccount*.json
+*firebase-adminsdk*.json
+
+# Non-essential Firebase Cloud Functions & local emulator/test files (using Vercel Serverless /api/rpc instead)
+functions/
+emulator-data/
+scripts/
+tests/
+firebase.json
+.firebaserc
+AWS_SETUP.md
+MIGRATION.md
+SETUP.md
+
+# OS / Editor
+.DS_Store
+Thumbs.db

@@ -1,0 +1,249 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---- Role & Department Helper Functions ----
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function userPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function activeUser() {
+      return isSignedIn()
+        && exists(userPath(request.auth.uid))
+        && get(userPath(request.auth.uid)).data.active == true;
+    }
+
+    function role() {
+      return request.auth.token.role;
+    }
+
+    function deptId() {
+      return request.auth.token.departmentId;
+    }
+
+    function isSuperAdmin() {
+      return activeUser() && role() == 'superAdmin';
+    }
+
+    function isHodOf(dept) {
+      return activeUser() && role() == 'hod' && deptId() == dept;
+    }
+
+    function isStaffOf(dept) {
+      return activeUser() && role() == 'staff' && deptId() == dept;
+    }
+
+    function sameDept(dept) {
+      return activeUser() && (role() == 'superAdmin' || deptId() == dept);
+    }
+
+    // ---- Patient Validation Helpers ----
+    function isValidTriage(triage) {
+      return triage in ['Red', 'Orange', 'Yellow', 'Green', 'Black'];
+    }
+
+    function isValidStatus(status) {
+      return status in [
+        'Stable',
+        'Under Observation',
+        'Improving',
+        'Deteriorating',
+        'Critical',
+        'Shifted to OT',
+        'Awaiting Bed',
+        'Discharged',
+        'Admitted',
+        'Referred',
+        'LAMA / DAMA',
+        'Absconded',
+        'Deceased'
+      ];
+    }
+
+    function validPatientCreate(data) {
+      return data.departmentId is string && data.departmentId.size() > 0
+        && data.erNumber is string && data.erNumber.size() > 0
+        && isValidTriage(data.triage)
+        && isValidStatus(data.status)
+        && data.demographics is map
+        && data.demographics.name is string && data.demographics.name.size() > 0
+        && data.demographics.age is number && data.demographics.age >= 0 && data.demographics.age <= 130
+        && data.createdBy == request.auth.uid
+        && data.isDeleted == false
+        && data.isClosed is bool
+        && data.consentGiven is bool;
+    }
+
+    // ---- 1. users/{uid} ----
+    match /users/{uid} {
+      allow read: if isSignedIn() && (
+        request.auth.uid == uid
+        || isSuperAdmin()
+        || (activeUser() && role() == 'hod' && resource.data.departmentId == deptId())
+      );
+      allow create, delete: if false;
+      allow update: if activeUser()
+        && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'fcmTokens',
+          'language',
+          'theme',
+          'updatedAt'
+        ]);
+    }
+
+    // ---- 2. departments/{deptId} ----
+    match /departments/{departmentId} {
+      allow read: if sameDept(departmentId);
+      allow create, update: if isSuperAdmin();
+      allow delete: if false;
+    }
+
+    // ---- 3. patients/{patientId} and subcollections ----
+    match /patients/{patientId} {
+      allow read: if sameDept(resource.data.departmentId)
+        && (resource.data.isDeleted == false || isHodOf(resource.data.departmentId) || isSuperAdmin());
+
+      allow create: if (isStaffOf(request.resource.data.departmentId) || isHodOf(request.resource.data.departmentId))
+        && validPatientCreate(request.resource.data);
+
+      allow update: if sameDept(resource.data.departmentId)
+        // Immutable audit/ownership fields
+        && request.resource.data.departmentId == resource.data.departmentId
+        && request.resource.data.erNumber == resource.data.erNumber
+        && request.resource.data.createdBy == resource.data.createdBy
+        && isValidTriage(request.resource.data.triage)
+        && isValidStatus(request.resource.data.status)
+        && request.resource.data.demographics.age is number
+        // Closed case protection: staff cannot edit closed cases; HOD/superAdmin can reopen with reason
+        && (
+          resource.data.isClosed == false
+          || (
+            (isHodOf(resource.data.departmentId) || isSuperAdmin())
+            && (
+              request.resource.data.isClosed == true
+              || (request.resource.data.reopenedReason is string && request.resource.data.reopenedReason.size() >= 3)
+            )
+          )
+        )
+        // Soft delete guard: only HOD or superAdmin may set isDeleted = true
+        && (
+          request.resource.data.isDeleted == resource.data.isDeleted
+          || (request.resource.data.isDeleted == true && (isHodOf(resource.data.departmentId) || isSuperAdmin()))
+        );
+
+      allow delete: if false;
+
+      // Append-only subcollections for clinical integrity (no staff update/delete)
+      match /vitals/{vitalId} {
+        allow read: if sameDept(get(/databases/$(database)/documents/patients/$(patientId)).data.departmentId);
+        allow create: if sameDept(get(/databases/$(database)/documents/patients/$(patientId)).data.departmentId)
+          && get(/databases/$(database)/documents/patients/$(patientId)).data.isClosed == false
+          && request.resource.data.recordedBy == request.auth.uid;
+        allow update, delete: if false;
+      }
+
+      match /medications/{medId} {
+        allow read: if sameDept(get(/databases/$(database)/documents/patients/$(patientId)).data.departmentId);
+        allow create: if sameDept(get(/databases/$(database)/documents/patients/$(patientId)).data.departmentId)
+          && get(/databases/$(database)/documents/patients/$(patientId)).data.isClosed == false
+          && request.resource.data.createdBy == request.auth.uid;
+        allow update, delete: if false;
+      }
+
+      match /orders/{orderId} {
+        allow read: if sameDept(get(/databases/$(database)/documents/patients/$(patientId)).data.departmentId);
+        allow create: if sameDept(get(/databases/$(database)/documents/patients/$(patientId)).data.departmentId)
+          && get(/databases/$(database)/documents/patients/$(patientId)).data.isClosed == false
+          && request.resource.data.createdBy == request.auth.uid;
+        // Staff cannot update/delete orders directly; Cloud Function handles order status transitions cleanly
+        allow update, delete: if false;
+      }
+
+      match /notes/{noteId} {
+        allow read: if sameDept(get(/databases/$(database)/documents/patients/$(patientId)).data.departmentId);
+        allow create: if sameDept(get(/databases/$(database)/documents/patients/$(patientId)).data.departmentId)
+          && get(/databases/$(database)/documents/patients/$(patientId)).data.isClosed == false
+          && request.resource.data.createdBy == request.auth.uid;
+        allow update, delete: if false;
+      }
+
+      // S3 attachment metadata: read-only for clients (department-scoped); all writes via Cloud Functions
+      match /attachments/{attachmentId} {
+        allow read: if sameDept(get(/databases/$(database)/documents/patients/$(patientId)).data.departmentId)
+          && (
+            resource.data.status == 'active'
+            || (
+              resource.data.status == 'deleted'
+              && (isHodOf(get(/databases/$(database)/documents/patients/$(patientId)).data.departmentId) || isSuperAdmin())
+            )
+            || (
+              resource.data.status == 'pending'
+              && resource.data.uploadedBy.uid == request.auth.uid
+            )
+          );
+        allow create, update, delete: if false;
+      }
+    }
+
+    // ---- 4. beds/{bedId} ----
+    match /beds/{bedId} {
+      allow read: if sameDept(resource.data.departmentId);
+      allow create: if isHodOf(request.resource.data.departmentId) || isSuperAdmin();
+      allow update: if sameDept(resource.data.departmentId)
+        && request.resource.data.departmentId == resource.data.departmentId;
+      allow delete: if false;
+    }
+
+    // ---- 5. counters/{counterId} ----
+    match /counters/{counterId} {
+      allow read: if activeUser() && (isSuperAdmin() || counterId.matches('^' + deptId() + '_[0-9]{4}$'));
+      allow create, update: if activeUser() && (isSuperAdmin() || counterId.matches('^' + deptId() + '_[0-9]{4}$'));
+      allow delete: if false;
+    }
+
+    // ---- 6. auditLogs/{id} (Cloud Functions write only) ----
+    match /auditLogs/{logId} {
+      allow read: if isSuperAdmin() || (activeUser() && role() == 'hod' && resource.data.departmentId == deptId());
+      allow write: if false;
+    }
+
+    // ---- 7. notifications/{id} (Owner read/mark read only) ----
+    match /notifications/{notifId} {
+      allow read: if activeUser() && resource.data.toUid == request.auth.uid;
+      allow update: if activeUser()
+        && resource.data.toUid == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
+      allow create, delete: if false;
+    }
+
+    // ---- 8. alertSettings/{hodUid} (Owner only) ----
+    match /alertSettings/{hodUid} {
+      allow read, create, update: if activeUser() && request.auth.uid == hodUid;
+      allow delete: if false;
+    }
+
+    // ---- 9. activity/{id} ----
+    match /activity/{activityId} {
+      allow read: if sameDept(resource.data.departmentId);
+      allow create: if sameDept(request.resource.data.departmentId)
+        && request.resource.data.actorUid == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    // ---- 10. dailyStats/{id} (Cloud Functions write only) ----
+    match /dailyStats/{statId} {
+      allow read: if sameDept(resource.data.departmentId);
+      allow write: if false;
+    }
+
+    // ---- Default Deny ----
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

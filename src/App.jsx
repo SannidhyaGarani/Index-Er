@@ -1,0 +1,129 @@
+import React from 'react';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { AuthProvider, ROLES } from './context/AuthContext';
+import { useAuth } from './hooks/useAuth';
+import { HospitalProvider } from './context/HospitalContext';
+import { ThemeProvider } from './context/ThemeContext';
+import { LanguageProvider } from './context/LanguageContext';
+
+import { AppLayout } from './components/layout/AppLayout';
+import { ForcePasswordChangeModal } from './components/auth/ForcePasswordChangeModal';
+import { LoginPage } from './pages/LoginPage';
+// TEMPORARY: Remove TempAdminSignupPage import & /temp-admin-signup route after creating your Admin & initial users
+import TempAdminSignupPage from './pages/TempAdminSignupPage';
+import { HODDashboard } from './pages/HODDashboard';
+import { PatientListPage } from './pages/PatientListPage';
+import { PatientDetailPage } from './pages/PatientDetailPage';
+import { AddPatientPage } from './pages/AddPatientPage';
+import { BedMapPage } from './pages/BedMapPage';
+import { ShiftHandoverPage } from './pages/ShiftHandoverPage';
+import { StaffManagementPage } from './pages/StaffManagementPage';
+import { ReportsPage } from './pages/ReportsPage';
+import { AlertSettingsPage } from './pages/AlertSettingsPage';
+import { AuditLogPage } from './pages/AuditLogPage';
+import { ProfileSettingsPage } from './pages/ProfileSettingsPage';
+
+const ProtectedRoute = ({ children, requiredPermission = null }) => {
+  const { isAuthenticated, loading, can } = useAuth();
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex flex-col items-center justify-center p-6">
+        <div className="w-12 h-12 rounded-2xl border-4 border-medical-600 border-t-transparent animate-spin mb-3" />
+        <p className="text-xs font-bold text-slate-500 dark:text-slate-400">
+          Verifying clinical session...
+        </p>
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace />;
+  }
+
+  if (requiredPermission && !can(requiredPermission)) {
+    return <Navigate to="/" replace />;
+  }
+
+  return (
+    <>
+      <ForcePasswordChangeModal />
+      {children}
+    </>
+  );
+};
+
+export default function App() {
+  return (
+    <ThemeProvider>
+      <LanguageProvider>
+        <AuthProvider>
+          <HospitalProvider>
+            <BrowserRouter>
+              <Routes>
+                {/* Portal Selector & Separate Role Login Routes */}
+                <Route path="/login" element={<LoginPage />} />
+                <Route path="/admin/login" element={<LoginPage portalRole={ROLES.SUPER_ADMIN} />} />
+                {/* TEMPORARY: Delete this route after creating your first Super Admin */}
+                <Route path="/temp-admin-signup" element={<TempAdminSignupPage />} />
+                <Route path="/hod/login" element={<LoginPage portalRole={ROLES.HOD} />} />
+                <Route path="/staff/login" element={<LoginPage portalRole={ROLES.STAFF} />} />
+
+                <Route
+                  path="/"
+                  element={
+                    <ProtectedRoute>
+                      <AppLayout />
+                    </ProtectedRoute>
+                  }
+                >
+                  <Route index element={<HODDashboard />} />
+                  <Route path="patients" element={<PatientListPage />} />
+                  <Route path="patients/:id" element={<PatientDetailPage />} />
+                  <Route path="add-patient" element={<AddPatientPage />} />
+                  <Route path="beds" element={<BedMapPage />} />
+                  <Route path="handover" element={<ShiftHandoverPage />} />
+                  <Route
+                    path="staff"
+                    element={
+                      <ProtectedRoute requiredPermission="MANAGE_STAFF">
+                        <StaffManagementPage />
+                      </ProtectedRoute>
+                    }
+                  />
+                  <Route
+                    path="reports"
+                    element={
+                      <ProtectedRoute requiredPermission="ER_REPORTS">
+                        <ReportsPage />
+                      </ProtectedRoute>
+                    }
+                  />
+                  <Route
+                    path="alerts"
+                    element={
+                      <ProtectedRoute requiredPermission="WHATSAPP_SETTINGS">
+                        <AlertSettingsPage />
+                      </ProtectedRoute>
+                    }
+                  />
+                  <Route
+                    path="audit"
+                    element={
+                      <ProtectedRoute requiredPermission="VIEW_AUDIT_LOGS">
+                        <AuditLogPage />
+                      </ProtectedRoute>
+                    }
+                  />
+                  <Route path="settings" element={<ProfileSettingsPage />} />
+                </Route>
+
+                <Route path="*" element={<Navigate to="/" replace />} />
+              </Routes>
+            </BrowserRouter>
+          </HospitalProvider>
+        </AuthProvider>
+      </LanguageProvider>
+    </ThemeProvider>
+  );
+}

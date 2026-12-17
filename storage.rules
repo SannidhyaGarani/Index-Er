@@ -1,0 +1,38 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function sameDept(dept) {
+      return isSignedIn() && (
+        request.auth.token.role == 'superAdmin'
+        || request.auth.token.departmentId == dept
+      );
+    }
+
+    function patientDept(patientId) {
+      return firestore.get(/databases/(default)/documents/patients/$(patientId)).data.departmentId;
+    }
+
+    match /patients/{patientId}/{fileName} {
+      allow read: if sameDept(patientDept(patientId));
+      allow create, update: if sameDept(patientDept(patientId))
+        && request.resource.size <= 10 * 1024 * 1024
+        && (
+          request.resource.contentType.matches('image/.*')
+          || request.resource.contentType == 'application/pdf'
+        );
+      allow delete: if isSignedIn()
+        && (
+          request.auth.token.role == 'superAdmin'
+          || (request.auth.token.role == 'hod' && request.auth.token.departmentId == patientDept(patientId))
+        );
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}
