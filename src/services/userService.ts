@@ -32,16 +32,18 @@ export const subscribeDepartmentStaff = (
   const usersRef = collection(db, 'users');
   const q = isSuperAdmin
     ? query(usersRef, orderBy('name', 'asc'))
-    : query(usersRef, where('departmentId', '==', departmentId), orderBy('name', 'asc'));
+    : query(usersRef, where('departmentId', '==', departmentId));
 
   return onSnapshot(
     q,
     (snap) => {
-      const list = snap.docs.map((d) => ({
-        id: d.id,
-        uid: d.id,
-        ...d.data()
-      })) as UserProfile[];
+      const list = (
+        snap.docs.map((d) => ({
+          id: d.id,
+          uid: d.id,
+          ...d.data()
+        })) as UserProfile[]
+      ).sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
       callback(list);
     },
     (err) => {

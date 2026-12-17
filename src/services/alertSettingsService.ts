@@ -76,16 +76,23 @@ export const subscribeUserNotifications = (
   const q = query(
     collection(db, 'notifications'),
     where('toUid', '==', uid),
-    orderBy('createdAt', 'desc'),
-    limit(20)
+    limit(50)
   );
   return onSnapshot(
     q,
     (snap) => {
-      const list = snap.docs.map((d) => ({
-        id: d.id,
-        ...d.data()
-      })) as NotificationDoc[];
+      const list = (
+        snap.docs.map((d) => ({
+          id: d.id,
+          ...d.data()
+        })) as NotificationDoc[]
+      )
+        .sort((a: any, b: any) => {
+          const at = a.createdAt?.toMillis ? a.createdAt.toMillis() : 0;
+          const bt = b.createdAt?.toMillis ? b.createdAt.toMillis() : 0;
+          return bt - at;
+        })
+        .slice(0, 20);
       callback(list);
     },
     (err) => {

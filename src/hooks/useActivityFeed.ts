@@ -32,23 +32,27 @@ export const useActivityFeed = (departmentId?: string | null, maxItems = 15) => 
     const q = query(
       collection(db, 'activity'),
       where('departmentId', '==', effectiveDept),
-      orderBy('createdAt', 'desc'),
-      limit(maxItems)
+      limit(Math.max(maxItems * 3, 60))
     );
 
     const unsub = onSnapshot(
       q,
       (snap) => {
-        const items = snap.docs.map((d) => {
-          const data = d.data();
-          return {
-            id: d.id,
-            ...data,
-            author: data.authorName || 'Clinical Staff',
-            action: data.text || '',
-            timestamp: formatRelativeTime(data.createdAt)
-          };
-        }) as any[];
+        const items = snap.docs
+          .map((d) => {
+            const data = d.data();
+            const tsMs = data.createdAt?.toMillis ? data.createdAt.toMillis() : 0;
+            return {
+              id: d.id,
+              ...data,
+              _tsMs: tsMs,
+              author: data.authorName || 'Clinical Staff',
+              action: data.text || '',
+              timestamp: formatRelativeTime(data.createdAt)
+            };
+          })
+          .sort((a: any, b: any) => b._tsMs - a._tsMs)
+          .slice(0, maxItems) as any[];
         setActivityFeed(items);
         setError(null);
         setLoading(false);

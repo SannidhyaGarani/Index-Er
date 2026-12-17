@@ -23,24 +23,28 @@ export const subscribeDepartmentBeds = (
   }
   const q = query(
     collection(db, 'beds'),
-    where('departmentId', '==', departmentId),
-    orderBy('area', 'asc'),
-    orderBy('label', 'asc')
+    where('departmentId', '==', departmentId)
   );
   return onSnapshot(
     q,
     (snap) => {
-      const list = snap.docs.map((d) => {
-        const data = d.data();
-        return {
-          id: d.id,
-          ...data,
-          code: data.code || data.label,
-          name: data.name || data.label,
-          category: data.area,
-          status: data.patientId ? 'Occupied' : data.status || 'Available'
-        } as BedDoc & { category: string };
-      });
+      const list = snap.docs
+        .map((d) => {
+          const data = d.data();
+          return {
+            id: d.id,
+            ...data,
+            code: data.code || data.label,
+            name: data.name || data.label,
+            category: data.area,
+            status: data.patientId ? 'Occupied' : data.status || 'Available'
+          } as BedDoc & { category: string };
+        })
+        .sort((a, b) => {
+          const areaCmp = String(a.area || '').localeCompare(String(b.area || ''));
+          if (areaCmp !== 0) return areaCmp;
+          return String(a.label || '').localeCompare(String(b.label || ''), undefined, { numeric: true });
+        });
       callback(list);
     },
     (err) => {

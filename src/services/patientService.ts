@@ -36,58 +36,36 @@ export const checkDuplicatePatient = async (
   age: number
 ): Promise<DuplicateMatch[]> => {
   const matches: Map<string, DuplicateMatch> = new Map();
-  const patientsRef = collection(db, 'patients');
+  const snap = await getDocs(
+    query(collection(db, 'patients'), where('departmentId', '==', departmentId), limit(200))
+  );
 
-  if (mobile && mobile.trim().length >= 6) {
-    const qMobile = query(
-      patientsRef,
-      where('departmentId', '==', departmentId),
-      where('demographics.mobile', '==', mobile.trim()),
-      limit(5)
-    );
-    const snap = await getDocs(qMobile);
-    snap.forEach((d) => {
-      const data = d.data() as any;
-      if (!data.isDeleted) {
-        matches.set(d.id, {
-          id: d.id,
-          erNumber: data.erNumber,
-          name: data.demographics?.name || '',
-          age: data.demographics?.age || 0,
-          mobile: data.demographics?.mobile || '',
-          isClosed: Boolean(data.isClosed)
-        });
-      }
-    });
-  }
+  const targetMobile = mobile ? mobile.trim() : '';
+  const targetName = name ? name.trim().toLowerCase() : '';
 
-  if (name && name.trim().length >= 2 && Number.isFinite(age)) {
-    const qActive = query(
-      patientsRef,
-      where('departmentId', '==', departmentId),
-      where('isDeleted', '==', false),
-      where('isClosed', '==', false),
-      limit(50)
-    );
-    const snap = await getDocs(qActive);
-    const targetName = name.trim().toLowerCase();
-    snap.forEach((d) => {
-      const data = d.data() as any;
-      if (
-        (data.demographics?.name || '').trim().toLowerCase() === targetName &&
-        Number(data.demographics?.age) === Number(age)
-      ) {
-        matches.set(d.id, {
-          id: d.id,
-          erNumber: data.erNumber,
-          name: data.demographics?.name || '',
-          age: data.demographics?.age || 0,
-          mobile: data.demographics?.mobile || '',
-          isClosed: Boolean(data.isClosed)
-        });
-      }
-    });
-  }
+  snap.forEach((d) => {
+    const data = d.data() as any;
+    if (data.isDeleted) return;
+
+    const mobileMatch = targetMobile.length >= 6 && (data.demographics?.mobile || '').trim() === targetMobile;
+    const nameAgeMatch =
+      !data.isClosed &&
+      targetName.length >= 2 &&
+      Number.isFinite(age) &&
+      (data.demographics?.name || '').trim().toLowerCase() === targetName &&
+      Number(data.demographics?.age) === Number(age);
+
+    if (mobileMatch || nameAgeMatch) {
+      matches.set(d.id, {
+        id: d.id,
+        erNumber: data.erNumber,
+        name: data.demographics?.name || '',
+        age: data.demographics?.age || 0,
+        mobile: data.demographics?.mobile || '',
+        isClosed: Boolean(data.isClosed)
+      });
+    }
+  });
 
   return Array.from(matches.values());
 };
@@ -102,18 +80,15 @@ export const subscribeActivePatients = (
     return () => {};
   }
 
-  const q = query(
-    collection(db, 'patients'),
-    where('departmentId', '==', departmentId),
-    where('isDeleted', '==', false),
-    where('isClosed', '==', false),
-    orderBy('arrival.dateTime', 'desc')
-  );
+  const q = query(collection(db, 'patients'), where('departmentId', '==', departmentId));
 
   return onSnapshot(
     q,
     (snap) => {
-      const list = snap.docs.map((d) => normalizePatientDoc(d.id, d.data()));
+      const list = snap.docs
+        .map((d) => normalizePatientDoc(d.id, d.data()))
+        .filter((p) => !p.isDeleted && !p.isClosed)
+        .sort((a, b) => new Date(b.arrivalDate || 0).getTime() - new Date(a.arrivalDate || 0).getTime());
       callback(list);
     },
     (err) => {
@@ -155,37 +130,36 @@ export const getPatientsPage = async ({
   departmentId: string;
   filter?: string;
   pageSize?: number;
-  cursor?: DocumentSnapshot | null;
-}): Promise<{ patients: PatientRecord[]; lastDoc: DocumentSnapshot | null; hasMore: boolean }> => {
-  const patientsRef = collection(db, 'patients');
-  const constraints: any[] = [
-    where('departmentId', '==', departmentId),
-    where('isDeleted', '==', false)
-  ];
+  cursor?: DocumentSnapshot | number | null;
+}): Promise<{ patients: PatientRecord[]; lastDoc: any; hasMore: boolean }> => {
+  const snap = await getDocs(
+    query(collection(db, 'patients'), where('departmentId', '==', departmentId))
+  );
+
+  let list = snap.docs
+    .map((d) => normalizePatientDoc(d.id, d.data()))
+    .filter((p) => !p.isDeleted);
 
   if (['Red', 'Orange', 'Yellow', 'Green', 'Black'].includes(filter)) {
-    constraints.push(where('triage', '==', filter));
+    list = list.filter((p) => p.triageCategory === filter);
   } else if (filter === 'MLC') {
-    constraints.push(where('mlc.isMlc', '==', true));
+    list = list.filter((p) => Boolean(p.isMLC));
   } else if (filter === 'Observation') {
-    constraints.push(where('status', '==', 'Under Observation'));
+    list = list.filter((p) => p.status === 'Under Observation');
   } else if (filter === 'Outcomes') {
-    constraints.push(where('isClosed', '==', true));
+    list = list.filter((p) => Boolean(p.isClosed));
   }
 
-  constraints.push(orderBy('arrival.dateTime', 'desc'));
-  if (cursor) {
-    constraints.push(startAfter(cursor));
-  }
-  constraints.push(limit(pageSize + 1));
+  list.sort((a, b) => new Date(b.arrivalDate || 0).getTime() - new Date(a.arrivalDate || 0).getTime());
 
-  const snap = await getDocs(query(patientsRef, ...constraints));
-  const hasMore = snap.docs.length > pageSize;
-  const docs = hasMore ? snap.docs.slice(0, pageSize) : snap.docs;
+  const startIndex = typeof cursor === 'number' ? cursor : 0;
+  const page = list.slice(startIndex, startIndex + pageSize);
+  const nextIndex = startIndex + page.length;
+  const hasMore = nextIndex < list.length;
 
   return {
-    patients: docs.map((d) => normalizePatientDoc(d.id, d.data())),
-    lastDoc: docs.length > 0 ? docs[docs.length - 1] : null,
+    patients: page,
+    lastDoc: hasMore ? nextIndex : null,
     hasMore
   };
 };

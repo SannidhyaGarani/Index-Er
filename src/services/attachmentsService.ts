@@ -321,18 +321,27 @@ export function subscribePatientAttachments(
   }
 
   const ref = collection(db, 'patients', patientId, 'attachments');
-  const q = includeDeleted
-    ? query(ref, where('status', 'in', ['active', 'deleted']), orderBy('uploadedAt', 'desc'))
-    : query(ref, where('status', '==', 'active'), orderBy('uploadedAt', 'desc'));
+  const q = query(ref);
 
   return onSnapshot(
     q,
     (snap) => {
-      const list = snap.docs.map((d) => ({
-        attachmentId: d.id,
-        ...d.data()
-      })) as AttachmentDoc[];
-      callback(list);
+      const allowed = includeDeleted ? ['active', 'deleted'] : ['active'];
+      const list = snap.docs
+        .map((d) => ({
+          attachmentId: d.id,
+          ...d.data()
+        })) as AttachmentDoc[];
+
+      const filtered = list
+        .filter((item) => allowed.includes(item.status))
+        .sort((a: any, b: any) => {
+          const at = a.uploadedAt?.toMillis ? a.uploadedAt.toMillis() : 0;
+          const bt = b.uploadedAt?.toMillis ? b.uploadedAt.toMillis() : 0;
+          return bt - at;
+        });
+
+      callback(filtered);
     },
     (err) => {
       if (onError) onError(err);
