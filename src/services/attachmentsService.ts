@@ -127,6 +127,66 @@ export function uploadBinaryToS3(
   });
 }
 
+async function fileToBase64(file: Blob): Promise<string> {
+  const buf = await file.arrayBuffer();
+  const bytes = new Uint8Array(buf);
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+async function uploadWithRelayFallback(params: {
+  patientId: string;
+  attachmentId: string;
+  uploadUrl: string;
+  thumbUploadUrl: string | null;
+  mainFile: Blob;
+  thumbFile: Blob | null;
+  mimeType: string;
+  isReplace?: boolean;
+  onProgress?: (pct: number) => void;
+  signal?: AbortSignal;
+}) {
+  try {
+    await uploadBinaryToS3(
+      params.uploadUrl,
+      params.mainFile,
+      params.mimeType,
+      params.onProgress,
+      params.signal
+    );
+
+    if (params.thumbUploadUrl && params.thumbFile) {
+      try {
+        await uploadBinaryToS3(params.thumbUploadUrl, params.thumbFile, 'image/webp', undefined, params.signal);
+      } catch {
+        // Non-fatal thumbnail upload failure
+      }
+    }
+  } catch (err: any) {
+    const msg = String(err?.message || '');
+    const isNetworkOrCors = msg.includes('Network error') || msg.includes('HTTP 403');
+    // Fallback via /api/rpc relay for files up to 3 MB (fits Vercel 4.5 MB limit) when S3 CORS isn't configured yet
+    if (!isNetworkOrCors || params.mainFile.size > 3 * 1024 * 1024) {
+      throw err;
+    }
+
+    const fileBase64 = await fileToBase64(params.mainFile);
+    const thumbBase64 = params.thumbFile ? await fileToBase64(params.thumbFile) : null;
+    await callFunction('relayUpload', {
+      patientId: params.patientId,
+      attachmentId: params.attachmentId,
+      fileBase64,
+      thumbBase64,
+      isReplace: Boolean(params.isReplace)
+    });
+    if (params.onProgress) params.onProgress(100);
+  }
+}
+
 export async function uploadAttachmentComplete(params: {
   patientId: string;
   file: File;
@@ -157,23 +217,20 @@ export async function uploadAttachmentComplete(params: {
     thumbSizeBytes: thumbFile?.size || 0
   });
 
-  await uploadBinaryToS3(
-    slot.uploadUrl,
+  await uploadWithRelayFallback({
+    patientId: params.patientId,
+    attachmentId: slot.attachmentId,
+    uploadUrl: slot.uploadUrl,
+    thumbUploadUrl: slot.thumbUploadUrl,
     mainFile,
+    thumbFile,
     mimeType,
-    (pct) => {
+    isReplace: false,
+    onProgress: (pct) => {
       if (params.onProgress) params.onProgress(20 + Math.round(pct * 0.7));
     },
-    params.signal
-  );
-
-  if (slot.thumbUploadUrl && thumbFile) {
-    try {
-      await uploadBinaryToS3(slot.thumbUploadUrl, thumbFile, 'image/webp', undefined, params.signal);
-    } catch {
-      // Non-fatal if thumbnail upload fails
-    }
-  }
+    signal: params.signal
+  });
 
   await callFunction('confirmUpload', {
     patientId: params.patientId,
@@ -212,23 +269,20 @@ export async function replaceAttachmentComplete(params: {
     thumbSizeBytes: thumbFile?.size || 0
   });
 
-  await uploadBinaryToS3(
-    slot.uploadUrl,
+  await uploadWithRelayFallback({
+    patientId: params.patientId,
+    attachmentId: params.attachmentId,
+    uploadUrl: slot.uploadUrl,
+    thumbUploadUrl: slot.thumbUploadUrl,
     mainFile,
+    thumbFile,
     mimeType,
-    (pct) => {
+    isReplace: true,
+    onProgress: (pct) => {
       if (params.onProgress) params.onProgress(20 + Math.round(pct * 0.7));
     },
-    params.signal
-  );
-
-  if (slot.thumbUploadUrl && thumbFile) {
-    try {
-      await uploadBinaryToS3(slot.thumbUploadUrl, thumbFile, 'image/webp', undefined, params.signal);
-    } catch {
-      // non-fatal
-    }
-  }
+    signal: params.signal
+  });
 
   const res = await callFunction<any, { attachmentId: string; version: number }>('confirmReplace', {
     patientId: params.patientId,

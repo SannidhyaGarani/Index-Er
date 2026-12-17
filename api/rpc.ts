@@ -251,6 +251,7 @@ function createS3Client() {
     region,
     client: new S3Client({
       region,
+      followRegionRedirects: true,
       credentials: { accessKeyId, secretAccessKey }
     })
   };
@@ -266,9 +267,7 @@ async function createPresignedUploadUrl(params: {
   const command = new PutObjectCommand({
     Bucket: bucket,
     Key: params.key,
-    ContentType: params.contentType,
-    ContentLength: params.contentLength,
-    ServerSideEncryption: 'AES256'
+    ContentType: params.contentType
   });
   return getSignedUrl(client, command, { expiresIn: params.expiresInSeconds ?? 300 });
 }
@@ -1180,6 +1179,73 @@ async function handleRpc(fn: string, data: any, req: IncomingMessage) {
       });
 
       return { attachmentId, uploadUrl, thumbUploadUrl, s3Key: caller.role === 'superAdmin' ? s3Key : undefined };
+    }
+
+    case 'relayUpload': {
+      const caller = await requireActiveUser(req, ['superAdmin', 'hod', 'staff']);
+      const patientId = String(data?.patientId || '').trim();
+      const attachmentId = String(data?.attachmentId || '').trim();
+      const fileBase64 = String(data?.fileBase64 || '');
+      const thumbBase64 = data?.thumbBase64 ? String(data.thumbBase64) : null;
+      const isReplace = Boolean(data?.isReplace);
+
+      if (!fileBase64) throw new RpcError('invalid-argument', 'Missing fileBase64 payload.');
+
+      const { patientData } = await loadAndAuthorizePatient(adminDb, patientId, caller);
+      const attRef = adminDb.collection('patients').doc(patientId).collection('attachments').doc(attachmentId);
+      const attSnap = await attRef.get();
+      if (!attSnap.exists) throw new RpcError('not-found', 'Attachment slot not found.', 404);
+      const att = attSnap.data()!;
+
+      if (caller.role === 'staff' && att.uploadedBy?.uid !== caller.uid && !isReplace) {
+        throw new RpcError('permission-denied', 'Cannot upload to another user slot.', 403);
+      }
+      if (isReplace) {
+        assertCanModifyAttachment(caller, patientData, att, 'replace');
+      } else if (att.status !== 'pending') {
+        throw new RpcError('failed-precondition', 'Attachment is not in pending state.', 412);
+      }
+
+      const targetKey = isReplace ? att.pendingReplace?.s3Key : att.s3Key;
+      const targetThumbKey = isReplace ? att.pendingReplace?.thumbKey : att.thumbKey;
+      const targetMime = isReplace ? att.pendingReplace?.mimeType : att.mimeType;
+
+      if (!targetKey) throw new RpcError('failed-precondition', 'Missing S3 target key.', 412);
+
+      const mainBuffer = Buffer.from(fileBase64, 'base64');
+      if (mainBuffer.byteLength === 0 || mainBuffer.byteLength > MAX_FILE_BYTES) {
+        throw new RpcError('invalid-argument', 'Invalid uploaded buffer size.');
+      }
+
+      const { client, bucket } = createS3Client();
+      await client.send(
+        new PutObjectCommand({
+          Bucket: bucket,
+          Key: targetKey,
+          Body: mainBuffer,
+          ContentType: targetMime
+        })
+      );
+
+      if (targetThumbKey && thumbBase64) {
+        try {
+          const thumbBuffer = Buffer.from(thumbBase64, 'base64');
+          if (thumbBuffer.byteLength > 0 && thumbBuffer.byteLength <= 1024 * 1024) {
+            await client.send(
+              new PutObjectCommand({
+                Bucket: bucket,
+                Key: targetThumbKey,
+                Body: thumbBuffer,
+                ContentType: 'image/webp'
+              })
+            );
+          }
+        } catch {
+          // Non-fatal if thumbnail relay fails
+        }
+      }
+
+      return { uploaded: true, attachmentId };
     }
 
     case 'confirmUpload': {
