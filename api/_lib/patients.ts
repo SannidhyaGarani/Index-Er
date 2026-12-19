@@ -577,6 +577,10 @@ export async function handleLogPatientView(raw: unknown, ctx: RpcContext) {
   return { logged: true };
 }
 
+function isMissingIndexError(err: any): boolean {
+  return err?.code === 9 || err?.code === 'failed-precondition' || String(err?.message || '').includes('requires an index');
+}
+
 export async function handleGetReport(raw: unknown, ctx: RpcContext) {
   const caller = await requireActiveUser(ctx, { allowedRoles: ['superAdmin', 'hod', 'consultant'] });
   const data = parseInput(getReportSchema, raw);
@@ -589,62 +593,84 @@ export async function handleGetReport(raw: unknown, ctx: RpcContext) {
     caller.role === 'superAdmin' ? data.departmentId || 'dept-er' : caller.departmentId;
 
   const { fromIso, toIso } = toUtcRangeFromIstDates(from, to);
-  const baseQuery = adminDb
-    .collection('patients')
-    .where('departmentId', '==', departmentId)
-    .where('isDeleted', '==', false)
-    .where('arrival.dateTime', '>=', fromIso)
-    .where('arrival.dateTime', '<=', toIso);
+
+  // Load matching patients (uses indexed query first; falls back to single-field scan if composite index not yet deployed)
+  let docs: FirebaseFirestore.QueryDocumentSnapshot[];
+  try {
+    const snap = await adminDb
+      .collection('patients')
+      .where('departmentId', '==', departmentId)
+      .where('isDeleted', '==', false)
+      .where('arrival.dateTime', '>=', fromIso)
+      .where('arrival.dateTime', '<=', toIso)
+      .limit(1000)
+      .get();
+    docs = snap.docs;
+  } catch (err) {
+    if (!isMissingIndexError(err)) throw err;
+    const snap = await adminDb
+      .collection('patients')
+      .where('departmentId', '==', departmentId)
+      .limit(1000)
+      .get();
+    docs = snap.docs.filter((d) => {
+      const p = d.data();
+      if (p.isDeleted === true) return false;
+      const arr = String(p.arrival?.dateTime || '');
+      return arr >= fromIso && arr <= toIso;
+    });
+  }
 
   if (data.type === 'census') {
-    const [totalAgg, activeAgg, redAgg, closedSnap] = await Promise.all([
-      baseQuery.count().get(),
-      baseQuery.where('isClosed', '==', false).count().get(),
-      baseQuery.where('triage', '==', 'Red').count().get(),
-      baseQuery.where('isClosed', '==', true).get()
-    ]);
-    let discharged = 0, admitted = 0, referred = 0, lama = 0, absconded = 0, deaths = 0, staySum = 0;
-    closedSnap.forEach((docSnap) => {
+    let totalArrivals = 0, currentlyActive = 0, criticalRed = 0;
+    let discharged = 0, admitted = 0, referred = 0, lama = 0, absconded = 0, deaths = 0, staySum = 0, closedCount = 0;
+    for (const docSnap of docs) {
       const p = docSnap.data();
-      const oType = p.outcome?.type;
-      if (oType === 'Discharge') discharged++;
-      else if (oType === 'Admit') admitted++;
-      else if (oType === 'Refer') referred++;
-      else if (oType === 'LAMA') lama++;
-      else if (oType === 'Absconded') absconded++;
-      else if (oType === 'Death') deaths++;
-      if (p.arrival?.dateTime && p.outcome?.at?.toDate) {
-        staySum += Math.max(1, Math.round((p.outcome.at.toDate().getTime() - new Date(p.arrival.dateTime).getTime()) / 60000));
+      totalArrivals++;
+      if (!p.isClosed) currentlyActive++;
+      if (p.triage === 'Red') criticalRed++;
+      if (p.isClosed) {
+        closedCount++;
+        const oType = p.outcome?.type;
+        if (oType === 'Discharge') discharged++;
+        else if (oType === 'Admit') admitted++;
+        else if (oType === 'Refer') referred++;
+        else if (oType === 'LAMA') lama++;
+        else if (oType === 'Absconded') absconded++;
+        else if (oType === 'Death') deaths++;
+        if (p.arrival?.dateTime && p.outcome?.at?.toDate) {
+          staySum += Math.max(1, Math.round((p.outcome.at.toDate().getTime() - new Date(p.arrival.dateTime).getTime()) / 60000));
+        }
       }
-    });
+    }
     return {
       type: data.type,
       departmentId,
       from,
       to,
       summary: {
-        totalArrivals: totalAgg.data().count,
-        currentlyActive: activeAgg.data().count,
-        criticalRed: redAgg.data().count,
+        totalArrivals,
+        currentlyActive,
+        criticalRed,
         discharged,
         admitted,
         referred,
         lama,
         absconded,
         deaths,
-        avgStayMinutes: closedSnap.size > 0 ? Math.round(staySum / closedSnap.size) : 0
+        avgStayMinutes: closedCount > 0 ? Math.round(staySum / closedCount) : 0
       }
     };
   }
 
   if (data.type === 'mortality') {
-    const snap = await baseQuery.where('status', '==', 'Deceased').get();
+    const filtered = docs.filter((d) => d.data().status === 'Deceased');
     return {
       type: data.type,
       departmentId,
       from,
       to,
-      rows: snap.docs.map((d) => {
+      rows: filtered.map((d) => {
         const p = d.data();
         return {
           id: d.id,
@@ -664,13 +690,13 @@ export async function handleGetReport(raw: unknown, ctx: RpcContext) {
   }
 
   if (data.type === 'mlc') {
-    const snap = await baseQuery.where('mlc.isMlc', '==', true).get();
+    const filtered = docs.filter((d) => Boolean(d.data().mlc?.isMlc));
     return {
       type: data.type,
       departmentId,
       from,
       to,
-      rows: snap.docs.map((d) => {
+      rows: filtered.map((d) => {
         const p = d.data();
         return {
           id: d.id,
@@ -691,10 +717,9 @@ export async function handleGetReport(raw: unknown, ctx: RpcContext) {
     };
   }
 
-  const snap = await baseQuery.get();
   const buckets: Record<string, number> = {};
   for (let h = 0; h < 24; h++) buckets[`${String(h).padStart(2, '0')}:00`] = 0;
-  snap.docs.forEach((d) => {
+  docs.forEach((d) => {
     const arr = d.data().arrival?.dateTime;
     if (arr) {
       const { hourStr } = getIstDateParts(new Date(arr));
@@ -715,14 +740,23 @@ export async function handleExportAuditLogs(raw: unknown, ctx: RpcContext) {
   const data = parseInput(exportAuditLogsSchema, raw);
   const { adminDb } = ensureAdmin();
 
-  let q: FirebaseFirestore.Query = adminDb.collection('auditLogs');
+  let snap: FirebaseFirestore.QuerySnapshot;
   const deptFilter = caller.role === 'superAdmin' ? data.departmentId : caller.departmentId;
-  if (deptFilter && deptFilter !== 'ALL') {
-    q = q.where('departmentId', '==', deptFilter);
+  try {
+    let q: FirebaseFirestore.Query = adminDb.collection('auditLogs');
+    if (deptFilter && deptFilter !== 'ALL') {
+      q = q.where('departmentId', '==', deptFilter);
+    }
+    q = q.orderBy('createdAt', 'desc').limit(data.limit);
+    snap = await q.get();
+  } catch (err) {
+    if (!isMissingIndexError(err)) throw err;
+    const fq =
+      deptFilter && deptFilter !== 'ALL'
+        ? adminDb.collection('auditLogs').where('departmentId', '==', deptFilter).limit(data.limit)
+        : adminDb.collection('auditLogs').limit(data.limit);
+    snap = await fq.get();
   }
-  q = q.orderBy('createdAt', 'desc').limit(data.limit);
-
-  const snap = await q.get();
   const rows = snap.docs
     .map((d) => {
       const x = d.data();
