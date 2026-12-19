@@ -24,10 +24,7 @@ function localVercelApiPlugin() {
             res.end(
               JSON.stringify({
                 ok: false,
-                error: {
-                  code: 'internal',
-                  message: err?.message || 'Local /api/rpc execution failed.'
-                }
+                error: { code: 'internal', message: err?.message || 'Local /api/rpc execution failed.' }
               })
             );
           }
@@ -37,9 +34,21 @@ function localVercelApiPlugin() {
   };
 }
 
-// https://vitejs.dev/config/
 export default defineConfig({
   plugins: [react(), localVercelApiPlugin()],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'vendor-react': ['react', 'react-dom', 'react-router-dom'],
+          'vendor-firebase': ['firebase/app', 'firebase/auth', 'firebase/firestore', 'firebase/storage', 'firebase/functions'],
+          'vendor-charts': ['recharts'],
+          'vendor-pdf': ['jspdf', 'qrcode'],
+          'vendor-icons': ['lucide-react']
+        }
+      }
+    }
+  },
   server: {
     port: 5173,
     host: true
