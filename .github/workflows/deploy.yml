@@ -1,0 +1,36 @@
+name: IndexHMS Deploy
+
+on:
+  workflow_run:
+    workflows: ["IndexHMS CI"]
+    types: [completed]
+    branches: [main]
+
+jobs:
+  deploy-staging:
+    name: Deploy Staging (Automatic on Green CI)
+    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci && npm run build
+      - name: Deploy Staging Rules & Indexes
+        run: echo "Bind FIREBASE_TOKEN & FIREBASE_PROJECT_ID=index-hms-staging to deploy staging"
+
+  deploy-production:
+    name: Deploy Production (Manual Approval Required)
+    needs: deploy-staging
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci && npm run build
+      - name: Deploy Production Cloud Run & Hosting
+        run: echo "Production deploy gated by GitHub Environment 'production' required reviewers"
