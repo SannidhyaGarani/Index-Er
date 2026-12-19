@@ -2,39 +2,24 @@ import React, { useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { useLanguage } from '../../context/LanguageContext';
 import { useAuth } from '../../hooks/useAuth';
+import { getVisibleModulesForUser } from '../../data/moduleRegistry';
 import {
-  LayoutDashboard,
-  Users,
-  Stethoscope,
-  BedDouble,
-  Menu,
-  LayoutGrid,
-  PlusCircle,
-  Grid,
-  Building2,
-  FileText,
-  UserCheck,
-  Send,
-  BellRing,
-  FileCheck,
-  Settings,
-  LogOut,
-  CalendarClock,
-  ClipboardList,
-  HeartPulse,
-  Scissors,
-  Baby,
-  FlaskConical,
-  ScanLine,
-  Droplets,
-  Pill,
-  Wrench
+  LayoutDashboard, Users, Stethoscope, BedDouble, Menu, LayoutGrid, Building2, FileText,
+  UserCheck, BellRing, FileCheck, Settings, LogOut, CalendarClock, ClipboardList, HeartPulse,
+  Scissors, Baby, FlaskConical, ScanLine, Droplets, Pill, Wrench, UserPlus, Receipt, ShieldCheck,
+  Landmark, HeartHandshake, Megaphone, Package, Activity, Award, BarChart3
 } from 'lucide-react';
 import { BottomSheet } from '../common/BottomSheet';
 
+const ICON_MAP = {
+  Stethoscope, CalendarClock, ClipboardList, HeartPulse, Scissors, Baby, FlaskConical, ScanLine,
+  Droplets, Pill, Wrench, UserPlus, Receipt, ShieldCheck, Landmark, HeartHandshake, Megaphone,
+  Users, Package, Activity, Award, BarChart3
+};
+
 export const BottomNav = () => {
   const { t } = useLanguage();
-  const { can, logout } = useAuth();
+  const { currentUser, can, logout } = useAuth();
   const navigate = useNavigate();
   const [isMoreOpen, setIsMoreOpen] = useState(false);
 
@@ -45,21 +30,15 @@ export const BottomNav = () => {
         : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
     }`;
 
+  const dynamicItems = getVisibleModulesForUser(currentUser).map((m) => ({
+    label: m.label,
+    path: m.to,
+    icon: ICON_MAP[m.iconKey] || LayoutGrid
+  }));
+
   const moreItems = [
     { label: 'Module Launcher', path: '/modules', icon: LayoutGrid, show: true },
-    { label: 'OPD & Queue', path: '/opd', icon: CalendarClock, show: true },
-    { label: 'IPD & MAR', path: '/ipd', icon: ClipboardList, show: true },
-    { label: 'Critical Care', path: '/icu', icon: HeartPulse, show: true },
-    { label: 'Operation Theatre', path: '/ot', icon: Scissors, show: true },
-    { label: 'Labour / OBG', path: '/obg', icon: Baby, show: true },
-    { label: 'Lab (LIS)', path: '/lis', icon: FlaskConical, show: true },
-    { label: 'Radiology & Echo', path: '/ris', icon: ScanLine, show: true },
-    { label: 'Blood Bank', path: '/bloodbank', icon: Droplets, show: true },
-    { label: 'Pharmacy', path: '/pharmacy', icon: Pill, show: true },
-    { label: 'Support Suite', path: '/support', icon: Wrench, show: true },
-    { label: 'Register ER Patient', path: '/add-patient', icon: PlusCircle, show: true },
-    { label: 'ER Bed Map', path: '/beds', icon: Grid, show: true },
-    { label: t('handover'), path: '/handover', icon: Send, show: true },
+    ...dynamicItems.map((i) => ({ ...i, show: true })),
     { label: 'Departments', path: '/departments', icon: Building2, show: can('MANAGE_DEPARTMENTS') },
     { label: t('staff'), path: '/staff', icon: UserCheck, show: can('MANAGE_STAFF') },
     { label: t('reports'), path: '/reports', icon: FileText, show: can('ER_REPORTS') },
@@ -76,13 +55,13 @@ export const BottomNav = () => {
             <LayoutDashboard className="w-5 h-5 mb-0.5" />
             <span>Home</span>
           </NavLink>
+          <NavLink to="/modules" className={navItemClass}>
+            <LayoutGrid className="w-5 h-5 mb-0.5" />
+            <span>Modules</span>
+          </NavLink>
           <NavLink to="/patient-master" className={navItemClass}>
             <Users className="w-5 h-5 mb-0.5" />
             <span>UHID</span>
-          </NavLink>
-          <NavLink to="/patients" className={navItemClass}>
-            <Stethoscope className="w-5 h-5 mb-0.5" />
-            <span>ER</span>
           </NavLink>
           <NavLink to="/census" className={navItemClass}>
             <BedDouble className="w-5 h-5 mb-0.5" />

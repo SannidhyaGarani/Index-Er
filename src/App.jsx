@@ -47,6 +47,7 @@ import { HrPage } from './modules/hr/HrPage';
 import { StoresPage } from './modules/stores/StoresPage';
 import { FacilityPage } from './modules/facility/FacilityPage';
 import { QualityPage } from './modules/quality/QualityPage';
+import { AdminOfficePage } from './modules/adminOffice/AdminOfficePage';
 
 const ProtectedRoute = ({ children, requiredPermission = null }) => {
   const { isAuthenticated, loading, can } = useAuth();
@@ -128,6 +129,7 @@ export default function App() {
                   <Route path="stores" element={<StoresPage />} />
                   <Route path="facility" element={<FacilityPage />} />
                   <Route path="quality" element={<QualityPage />} />
+                  <Route path="admin-office" element={<AdminOfficePage />} />
                   <Route
                     path="departments"
                     element={

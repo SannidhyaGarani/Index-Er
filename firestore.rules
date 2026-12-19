@@ -65,9 +65,17 @@ service cloud.firestore {
       return activeUser() && role() != 'superAdmin' && deptId() == 'dept-lab';
     }
 
+    function isNonClinicalDept() {
+      return activeUser() && role() != 'superAdmin' && deptId() in [
+        'dept-front', 'dept-bill', 'dept-tpa', 'dept-accounts', 'dept-crm', 'dept-mkt',
+        'dept-hr', 'dept-stores', 'dept-biomed', 'dept-maint', 'dept-hk', 'dept-security',
+        'dept-laundry', 'dept-transport', 'dept-mrd', 'dept-quality', 'dept-it', 'dept-admin'
+      ];
+    }
+
     function canReadClinicalChart(dept, granted) {
       return isSuperAdmin()
-        || (activeUser() && !isPharmacyUser() && (deptId() == dept || (granted is list && deptId() in granted)));
+        || (activeUser() && !isPharmacyUser() && !isNonClinicalDept() && (deptId() == dept || (granted is list && deptId() in granted)));
     }
 
     // Chain-of-control helper matching api/_lib/permissions.ts
@@ -209,9 +217,10 @@ service cloud.firestore {
       }
 
       match /notes/{noteId} {
-        allow read: if sameDept(get(/databases/$(database)/documents/patients/$(patientId)).data.departmentId) && !isPharmacyUser();
+        allow read: if sameDept(get(/databases/$(database)/documents/patients/$(patientId)).data.departmentId) && !isPharmacyUser() && !isNonClinicalDept();
         allow create: if sameDept(get(/databases/$(database)/documents/patients/$(patientId)).data.departmentId)
           && !isPharmacyUser()
+          && !isNonClinicalDept()
           && get(/databases/$(database)/documents/patients/$(patientId)).data.isClosed == false
           && request.resource.data.createdBy == request.auth.uid;
         allow update, delete: if false;
@@ -367,12 +376,12 @@ service cloud.firestore {
 
     // Append-only signed clinical documents & addenda subcollections
     match /opdConsults/{consultId} {
-      allow read: if isSuperAdmin() || (activeUser() && !isPharmacyUser() && !isLabUser() && resource.data.departmentId == deptId());
+      allow read: if isSuperAdmin() || (activeUser() && !isPharmacyUser() && !isLabUser() && !isNonClinicalDept() && resource.data.departmentId == deptId());
       allow write: if false;
 
       match /addenda/{addId} {
-        allow read: if isSuperAdmin() || (activeUser() && !isPharmacyUser() && !isLabUser());
-        allow create: if activeUser() && !isPharmacyUser() && !isLabUser() && request.resource.data.createdBy == request.auth.uid;
+        allow read: if isSuperAdmin() || (activeUser() && !isPharmacyUser() && !isLabUser() && !isNonClinicalDept());
+        allow create: if activeUser() && !isPharmacyUser() && !isLabUser() && !isNonClinicalDept() && request.resource.data.createdBy == request.auth.uid;
         allow update, delete: if false;
       }
     }
@@ -400,23 +409,23 @@ service cloud.firestore {
     }
 
     match /ipdRounds/{roundId} {
-      allow read: if isSuperAdmin() || (activeUser() && !isPharmacyUser() && !isLabUser() && (resource.data.departmentId == deptId() || (resource.data.grantedDepts is list && deptId() in resource.data.grantedDepts)));
+      allow read: if isSuperAdmin() || (activeUser() && !isPharmacyUser() && !isLabUser() && !isNonClinicalDept() && (resource.data.departmentId == deptId() || (resource.data.grantedDepts is list && deptId() in resource.data.grantedDepts)));
       allow write: if false;
 
       match /addenda/{addId} {
-        allow read: if isSuperAdmin() || (activeUser() && !isPharmacyUser() && !isLabUser());
-        allow create: if activeUser() && !isPharmacyUser() && !isLabUser() && request.resource.data.createdBy == request.auth.uid;
+        allow read: if isSuperAdmin() || (activeUser() && !isPharmacyUser() && !isLabUser() && !isNonClinicalDept());
+        allow create: if activeUser() && !isPharmacyUser() && !isLabUser() && !isNonClinicalDept() && request.resource.data.createdBy == request.auth.uid;
         allow update, delete: if false;
       }
     }
 
     match /dischargeSummaries/{summaryId} {
-      allow read: if isSuperAdmin() || (activeUser() && !isPharmacyUser() && !isLabUser() && resource.data.departmentId == deptId());
+      allow read: if isSuperAdmin() || (activeUser() && !isPharmacyUser() && !isLabUser() && !isNonClinicalDept() && resource.data.departmentId == deptId());
       allow write: if false;
 
       match /addenda/{addId} {
-        allow read: if isSuperAdmin() || (activeUser() && !isPharmacyUser() && !isLabUser());
-        allow create: if activeUser() && !isPharmacyUser() && !isLabUser() && request.resource.data.createdBy == request.auth.uid;
+        allow read: if isSuperAdmin() || (activeUser() && !isPharmacyUser() && !isLabUser() && !isNonClinicalDept());
+        allow create: if activeUser() && !isPharmacyUser() && !isLabUser() && !isNonClinicalDept() && request.resource.data.createdBy == request.auth.uid;
         allow update, delete: if false;
       }
     }
@@ -501,7 +510,58 @@ service cloud.firestore {
     match /ambulanceTrips/{id} { allow read: if activeUser(); allow write: if false; }
     match /therapySessions/{id} { allow read: if activeUser() && !isPharmacyUser(); allow write: if false; }
     match /haiSurveillance/{id} { allow read: if activeUser() && !isPharmacyUser(); allow write: if false; }
-    match /billingCharges/{id} { allow read: if isSuperAdmin() || (activeUser() && role() in ['hod', 'consultant']); allow write: if false; }
+    match /billingCharges/{id} { allow read: if isSuperAdmin() || (activeUser() && (deptId() in ['dept-bill', 'dept-tpa', 'dept-accounts', 'dept-admin'] || role() in ['hod', 'consultant'])); allow write: if false; }
+
+    // ---- 9. Business, Administrative & Facility Collections (Department-Scoped, Writes via /api/rpc) ----
+    match /frontOfficeVisits/{id} { allow read: if isSuperAdmin() || (activeUser() && deptId() in ['dept-front', 'dept-admin']); allow write: if false; }
+    match /visitorPasses/{id} { allow read: if isSuperAdmin() || (activeUser() && deptId() in ['dept-front', 'dept-security', 'dept-admin']); allow write: if false; }
+    match /frontOfficeEnquiries/{id} { allow read: if isSuperAdmin() || (activeUser() && deptId() in ['dept-front', 'dept-crm', 'dept-admin']); allow write: if false; }
+
+    match /bills/{id} { allow read: if isSuperAdmin() || (activeUser() && deptId() in ['dept-bill', 'dept-tpa', 'dept-accounts', 'dept-admin']); allow write: if false; }
+    match /billingReceipts/{id} { allow read: if isSuperAdmin() || (activeUser() && deptId() in ['dept-bill', 'dept-accounts', 'dept-admin']); allow write: if false; }
+    match /billReversals/{id} { allow read: if isSuperAdmin() || (activeUser() && deptId() in ['dept-bill', 'dept-accounts', 'dept-admin']); allow write: if false; }
+    match /counterClosings/{id} { allow read: if isSuperAdmin() || (activeUser() && deptId() in ['dept-bill', 'dept-accounts', 'dept-admin']); allow write: if false; }
+
+    match /tpaClaims/{id} { allow read: if isSuperAdmin() || (activeUser() && deptId() in ['dept-tpa', 'dept-bill', 'dept-accounts', 'dept-admin']); allow write: if false; }
+    match /journalEntries/{id} { allow read: if isSuperAdmin() || (activeUser() && deptId() in ['dept-accounts', 'dept-admin']); allow write: if false; }
+    match /bankReconciliations/{id} { allow read: if isSuperAdmin() || (activeUser() && deptId() in ['dept-accounts', 'dept-admin']); allow write: if false; }
+    match /doctorPayouts/{id} { allow read: if isSuperAdmin() || (activeUser() && deptId() in ['dept-accounts', 'dept-admin']); allow write: if false; }
+
+    match /crmLeads/{id} { allow read: if isSuperAdmin() || (activeUser() && deptId() in ['dept-crm', 'dept-mkt', 'dept-admin']); allow write: if false; }
+    match /crmFeedback/{id} { allow read: if isSuperAdmin() || (activeUser() && deptId() in ['dept-crm', 'dept-quality', 'dept-admin']); allow write: if false; }
+    match /crmGrievances/{id} { allow read: if isSuperAdmin() || (activeUser() && deptId() in ['dept-crm', 'dept-quality', 'dept-admin']); allow write: if false; }
+
+    match /marketingCampaigns/{id} { allow read: if isSuperAdmin() || (activeUser() && deptId() in ['dept-mkt', 'dept-admin']); allow write: if false; }
+    match /healthCamps/{id} { allow read: if isSuperAdmin() || (activeUser() && deptId() in ['dept-mkt', 'dept-admin']); allow write: if false; }
+    match /referralPartners/{id} { allow read: if isSuperAdmin() || (activeUser() && deptId() in ['dept-mkt', 'dept-accounts', 'dept-admin']); allow write: if false; }
+    match /marketingPackages/{id} { allow read: if isSuperAdmin() || (activeUser() && deptId() in ['dept-mkt', 'dept-bill', 'dept-front', 'dept-admin']); allow write: if false; }
+
+    match /hrEmployees/{id} { allow read: if isSuperAdmin() || (activeUser() && deptId() in ['dept-hr', 'dept-admin']); allow write: if false; }
+    match /hrRosters/{id} { allow read: if isSuperAdmin() || (activeUser() && deptId() in ['dept-hr', 'dept-admin']); allow write: if false; }
+    match /hrLeaves/{id} { allow read: if isSuperAdmin() || (activeUser() && deptId() in ['dept-hr', 'dept-admin']); allow write: if false; }
+    match /hrPayslips/{id} { allow read: if isSuperAdmin() || (activeUser() && deptId() in ['dept-hr', 'dept-accounts', 'dept-admin']); allow write: if false; }
+
+    match /storesProcurement/{id} { allow read: if isSuperAdmin() || (activeUser() && deptId() in ['dept-stores', 'dept-accounts', 'dept-admin']); allow write: if false; }
+    match /storesInventory/{id} { allow read: if isSuperAdmin() || (activeUser() && deptId() in ['dept-stores', 'dept-admin']); allow write: if false; }
+    match /storesIssues/{id} { allow read: if isSuperAdmin() || (activeUser() && deptId() in ['dept-stores', 'dept-admin']); allow write: if false; }
+    match /hospitalAssets/{id} { allow read: if isSuperAdmin() || (activeUser() && deptId() in ['dept-stores', 'dept-biomed', 'dept-accounts', 'dept-admin']); allow write: if false; }
+
+    match /biomedRecords/{id} { allow read: if isSuperAdmin() || (activeUser() && deptId() in ['dept-biomed', 'dept-maint', 'dept-quality', 'dept-admin']); allow write: if false; }
+    match /maintWorkOrders/{id} { allow read: if isSuperAdmin() || (activeUser() && deptId() in ['dept-maint', 'dept-biomed', 'dept-admin']); allow write: if false; }
+    match /housekeepingTasks/{id} { allow read: if isSuperAdmin() || (activeUser() && deptId() in ['dept-hk', 'dept-admin']) || (activeUser() && !isNonClinicalDept()); allow write: if false; }
+    match /securityLogs/{id} { allow read: if isSuperAdmin() || (activeUser() && deptId() in ['dept-security', 'dept-admin']); allow write: if false; }
+    match /laundryLinenLogs/{id} { allow read: if isSuperAdmin() || (activeUser() && deptId() in ['dept-laundry', 'dept-hk', 'dept-admin']); allow write: if false; }
+    match /transportFuelLogs/{id} { allow read: if isSuperAdmin() || (activeUser() && deptId() in ['dept-transport', 'dept-admin']); allow write: if false; }
+
+    match /mrdRecords/{id} { allow read: if isSuperAdmin() || (activeUser() && deptId() in ['dept-mrd', 'dept-quality', 'dept-admin']); allow write: if false; }
+    match /mrdRoiRequests/{id} { allow read: if isSuperAdmin() || (activeUser() && deptId() in ['dept-mrd', 'dept-quality', 'dept-admin']); allow write: if false; }
+    match /nabhIndicators/{id} { allow read: if isSuperAdmin() || (activeUser() && deptId() in ['dept-quality', 'dept-admin']); allow write: if false; }
+    match /qualityIncidents/{id} { allow read: if isSuperAdmin() || (activeUser() && deptId() in ['dept-quality', 'dept-admin']); allow write: if false; }
+    match /qualitySops/{id} { allow read: if activeUser(); allow write: if false; }
+    match /complianceRegister/{id} { allow read: if isSuperAdmin() || (activeUser() && deptId() in ['dept-quality', 'dept-admin']); allow write: if false; }
+
+    match /itTickets/{id} { allow read: if isSuperAdmin() || (activeUser() && deptId() in ['dept-it', 'dept-admin']); allow write: if false; }
+    match /notificationDeliveries/{id} { allow read: if isSuperAdmin() || (activeUser() && deptId() in ['dept-it', 'dept-crm', 'dept-admin']); allow write: if false; }
 
     // ---- Default Deny ----
     match /{document=**} {

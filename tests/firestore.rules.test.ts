@@ -234,4 +234,39 @@ describe('IndexHMS Firestore Security Rules (5 Roles x Dept x Collections)', () 
     await assertSucceeds(getDoc(doc(anon, 'publicOpdQueue', 'dept-med')));
     await assertFails(setDoc(doc(anon, 'publicOpdQueue', 'dept-med'), { hacked: true }));
   });
+
+  it('Blocks ALL 15 non-clinical/admin/facility logins from reading clinical notes', async () => {
+    const nonClinicalPersonas = [
+      ['rec-1', 'dept-front'],
+      ['bill-1', 'dept-bill'],
+      ['tpa-1', 'dept-tpa'],
+      ['acct-1', 'dept-accounts'],
+      ['crm-1', 'dept-crm'],
+      ['mkt-1', 'dept-mkt'],
+      ['hr-1', 'dept-hr'],
+      ['store-1', 'dept-stores'],
+      ['bme-1', 'dept-biomed'],
+      ['hk-1', 'dept-hk'],
+      ['sec-1', 'dept-security'],
+      ['mrd-1', 'dept-mrd'],
+      ['qual-1', 'dept-quality'],
+      ['it-1', 'dept-it'],
+      ['md-1', 'dept-admin']
+    ];
+
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      for (const [uid, dept] of nonClinicalPersonas) {
+        await setDoc(doc(db, 'users', uid), { uid, role: uid === 'md-1' ? 'hod' : 'staff', departmentId: dept, active: true });
+      }
+      await setDoc(doc(db, 'patients/p-er-1/notes', 'note-1'), { text: 'Confidential ER note', createdBy: 'pg-er-1' });
+    });
+
+    for (const [uid, dept] of nonClinicalPersonas) {
+      const client = ctxFor(uid, uid === 'md-1' ? 'hod' : 'staff', dept);
+      await assertFails(getDoc(doc(client, 'opdConsults', 'c-1')));
+      await assertFails(getDoc(doc(client, 'ipdRounds', 'rnd-1')));
+      await assertFails(getDoc(doc(client, 'patients/p-er-1/notes', 'note-1')));
+    }
+  });
 });
