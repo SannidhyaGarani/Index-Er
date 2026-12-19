@@ -2,6 +2,8 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { dispatchRpc } from './_lib/router';
 import { generateRequestId } from './_lib/logger';
 import { normalizeError, RpcError } from './_lib/errors';
+import { verifyAppCheckIfEnforced } from './_lib/security/authControls';
+import { executeWithIdempotency } from './_lib/idempotency';
 
 async function readJsonBody(req: IncomingMessage): Promise<Record<string, unknown>> {
   const existing = (req as { body?: unknown }).body;
@@ -30,14 +32,31 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   const origin = typeof req.headers.origin === 'string' ? req.headers.origin : undefined;
 
   res.setHeader('Access-Control-Allow-Origin', getAllowedOrigin(origin));
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Request-Id');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.setHeader(
+    'Access-Control-Allow-Headers',
+    'Content-Type, Authorization, X-Request-Id, X-Firebase-AppCheck, X-Idempotency-Key'
+  );
   res.setHeader('X-Request-Id', requestId);
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
 
   if (req.method === 'OPTIONS') {
     res.statusCode = 204;
     res.end();
+    return;
+  }
+
+  // Uptime health probe for monitoring (GET /api/rpc?health=1)
+  if (req.method === 'GET') {
+    res.statusCode = 200;
+    res.end(
+      JSON.stringify({
+        ok: true,
+        service: 'indexhms-rpc',
+        region: process.env.CLOUD_REGION || 'asia-south1',
+        ts: new Date().toISOString()
+      })
+    );
     return;
   }
 
@@ -54,6 +73,12 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   }
 
   try {
+    const appCheckToken =
+      typeof req.headers['x-firebase-appcheck'] === 'string'
+        ? req.headers['x-firebase-appcheck']
+        : undefined;
+    await verifyAppCheckIfEnforced(appCheckToken);
+
     const body = await readJsonBody(req);
     const action = String(body?.fn || '').trim();
     if (!action) {
@@ -65,15 +90,30 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       ? fwd[0]
       : String(fwd || req.socket?.remoteAddress || 'unknown').split(',')[0].trim();
 
-    const result = await dispatchRpc(action, body?.data ?? {}, {
-      requestId,
-      authHeader: typeof req.headers.authorization === 'string' ? req.headers.authorization : undefined,
-      clientIp,
-      userAgent: typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : undefined
+    const idempotencyKey =
+      typeof req.headers['x-idempotency-key'] === 'string'
+        ? req.headers['x-idempotency-key']
+        : undefined;
+
+    const authHeader = typeof req.headers.authorization === 'string' ? req.headers.authorization : undefined;
+    const actorKey = authHeader ? authHeader.slice(-24) : clientIp;
+
+    const { data: result, replayed } = await executeWithIdempotency({
+      actorKey,
+      action,
+      idempotencyKey,
+      fn: () =>
+        dispatchRpc(action, body?.data ?? {}, {
+          requestId,
+          authHeader,
+          clientIp,
+          userAgent: typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : undefined
+        })
     });
 
+    if (replayed) res.setHeader('X-Idempotent-Replay', 'true');
     res.statusCode = 200;
-    res.end(JSON.stringify({ ok: true, requestId, data: result }));
+    res.end(JSON.stringify({ ok: true, requestId, replayed, data: result }));
   } catch (err) {
     const norm = normalizeError(err);
     res.statusCode = norm.status;
