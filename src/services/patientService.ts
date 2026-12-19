@@ -80,6 +80,7 @@ export const subscribeActivePatients = (
     return () => {};
   }
 
+  let fallbackUnsub: (() => void) | null = null;
   const q = query(
     collection(db, 'patients'),
     where('departmentId', '==', departmentId),
@@ -89,16 +90,38 @@ export const subscribeActivePatients = (
     limit(150)
   );
 
-  return onSnapshot(
+  const primaryUnsub = onSnapshot(
     q,
     (snap) => {
-      const list = snap.docs.map((d) => normalizePatientDoc(d.id, d.data()));
-      callback(list);
+      callback(snap.docs.map((d) => normalizePatientDoc(d.id, d.data())));
     },
-    (err) => {
+    (err: any) => {
+      if (err?.code === 'failed-precondition' || String(err?.message || '').includes('requires an index')) {
+        console.warn('[IndexHMS] Composite index missing for subscribeActivePatients; falling back to single-field query.');
+        const fq = query(collection(db, 'patients'), where('departmentId', '==', departmentId), limit(150));
+        fallbackUnsub = onSnapshot(
+          fq,
+          (snap) => {
+            const list = snap.docs
+              .map((d) => normalizePatientDoc(d.id, d.data()))
+              .filter((p) => !p.isDeleted && !p.isClosed)
+              .sort((a, b) => String(b.arrival?.dateTime || '').localeCompare(String(a.arrival?.dateTime || '')));
+            callback(list);
+          },
+          (fErr) => {
+            if (onError) onError(fErr);
+          }
+        );
+        return;
+      }
       if (onError) onError(err);
     }
   );
+
+  return () => {
+    primaryUnsub();
+    if (fallbackUnsub) fallbackUnsub();
+  };
 };
 
 export const subscribePatientById = (
@@ -158,15 +181,45 @@ export const getPatientsPage = async ({
   }
   constraints.push(limit(pageSize + 1));
 
-  const snap = await getDocs(query(patientsRef, ...constraints));
-  const hasMore = snap.docs.length > pageSize;
-  const docs = hasMore ? snap.docs.slice(0, pageSize) : snap.docs;
+  try {
+    const snap = await getDocs(query(patientsRef, ...constraints));
+    const hasMore = snap.docs.length > pageSize;
+    const docs = hasMore ? snap.docs.slice(0, pageSize) : snap.docs;
 
-  return {
-    patients: docs.map((d) => normalizePatientDoc(d.id, d.data())),
-    lastDoc: docs.length > 0 ? docs[docs.length - 1] : null,
-    hasMore
-  };
+    return {
+      patients: docs.map((d) => normalizePatientDoc(d.id, d.data())),
+      lastDoc: docs.length > 0 ? docs[docs.length - 1] : null,
+      hasMore
+    };
+  } catch (err: any) {
+    if (err?.code === 'failed-precondition' || String(err?.message || '').includes('requires an index')) {
+      console.warn('[IndexHMS] Composite index missing for getPatientsPage; using single-field fallback.');
+      const fallbackSnap = await getDocs(
+        query(patientsRef, where('departmentId', '==', departmentId), limit(200))
+      );
+      let list = fallbackSnap.docs
+        .map((d) => normalizePatientDoc(d.id, d.data()))
+        .filter((p) => !p.isDeleted);
+
+      if (['Red', 'Orange', 'Yellow', 'Green', 'Black'].includes(filter)) {
+        list = list.filter((p) => p.triage === filter);
+      } else if (filter === 'MLC') {
+        list = list.filter((p) => Boolean(p.mlc?.isMlc));
+      } else if (filter === 'Observation') {
+        list = list.filter((p) => p.status === 'Under Observation');
+      } else if (filter === 'Outcomes') {
+        list = list.filter((p) => p.isClosed);
+      }
+
+      list.sort((a, b) => String(b.arrival?.dateTime || '').localeCompare(String(a.arrival?.dateTime || '')));
+      return {
+        patients: list.slice(0, pageSize),
+        lastDoc: null,
+        hasMore: false
+      };
+    }
+    throw err;
+  }
 };
 
 export const addPatientTransaction = async (
