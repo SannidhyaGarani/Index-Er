@@ -44,6 +44,7 @@ import { AccountsPage } from './modules/accounts/AccountsPage';
 import { CrmPage } from './modules/crm/CrmPage';
 import { MarketingPage } from './modules/marketing/MarketingPage';
 import { HrPage } from './modules/hr/HrPage';
+import { StoresPage } from './modules/stores/StoresPage';
 
 const ProtectedRoute = ({ children, requiredPermission = null }) => {
   const { isAuthenticated, loading, can } = useAuth();
@@ -122,6 +123,7 @@ export default function App() {
                   <Route path="crm" element={<CrmPage />} />
                   <Route path="marketing" element={<MarketingPage />} />
                   <Route path="hr" element={<HrPage />} />
+                  <Route path="stores" element={<StoresPage />} />
                   <Route
                     path="departments"
                     element={

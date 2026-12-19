@@ -77,6 +77,7 @@ import { handleAccountsBankRecon, handleAccountsDoctorPayout, handleAccountsPost
 import { handleCrmLogFeedback, handleCrmLogGrievance, handleCrmSaveLead } from './modules/crm';
 import { handleMktCreateCampaign, handleMktSaveCamp, handleMktSavePackage, handleMktSaveReferral } from './modules/marketing';
 import { handleHrApplyLeave, handleHrRunPayroll, handleHrSaveEmployee, handleHrSaveRoster } from './modules/hr';
+import { handleStoresIssueItem, handleStoresSaveAsset, handleStoresUpsertP2P } from './modules/stores';
 
 type RpcHandler = (data: unknown, ctx: RpcContext) => Promise<unknown>;
 
@@ -203,7 +204,11 @@ const ROUTES: Record<string, RpcHandler> = {
   hrSaveEmployee: handleHrSaveEmployee,
   hrSaveRoster: handleHrSaveRoster,
   hrApplyLeave: handleHrApplyLeave,
-  hrRunPayroll: handleHrRunPayroll
+  hrRunPayroll: handleHrRunPayroll,
+  // Business Phase 8: Purchase, Stores & Inventory
+  storesUpsertP2P: handleStoresUpsertP2P,
+  storesIssueItem: handleStoresIssueItem,
+  storesSaveAsset: handleStoresSaveAsset
 };
 
 /**
