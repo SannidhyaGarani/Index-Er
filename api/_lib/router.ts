@@ -87,6 +87,11 @@ import {
   handleForceLogoutAllUsers,
   handleForceLogoutUser
 } from './security/authControls';
+import {
+  handleDpdpDataRequest,
+  handleDpdpRecordConsent,
+  handleSensitiveFieldAccessLog
+} from './modules/dpdp';
 
 type RpcHandler = (data: unknown, ctx: RpcContext) => Promise<unknown>;
 
@@ -230,7 +235,11 @@ const ROUTES: Record<string, RpcHandler> = {
   // Production Security: Break-Glass & Session Controls
   breakGlassAccess: handleBreakGlassAccess,
   forceLogoutUser: handleForceLogoutUser,
-  forceLogoutAllUsers: handleForceLogoutAllUsers
+  forceLogoutAllUsers: handleForceLogoutAllUsers,
+  // DPDP Act 2023 & Sensitive-Field Protection
+  dpdpRecordConsent: handleDpdpRecordConsent,
+  dpdpDataRequest: handleDpdpDataRequest,
+  sensitiveFieldAccessLog: handleSensitiveFieldAccessLog
 };
 
 /**
