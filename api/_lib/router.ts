@@ -67,6 +67,7 @@ import { handleOtSchedule, handleOtUpdateCase } from './modules/ot';
 import { handleObgAddPartograph, handleObgRecordDelivery, handleObgRegisterAnc } from './modules/obg';
 import { handleLisCreateOrder, handleLisEnterResult, handleLisUpdateSample, handleLisVerifyResult } from './modules/lis';
 import { handleRisCreateOrder, handleRisScheduleOrder, handleRisSignReport } from './modules/ris';
+import { handleBloodIssueUnit, handleBloodLogReaction, handleBloodRegisterDonation, handleBloodReturnUnit } from './modules/bloodbank';
 
 type RpcHandler = (data: unknown, ctx: RpcContext) => Promise<unknown>;
 
@@ -153,7 +154,12 @@ const ROUTES: Record<string, RpcHandler> = {
   // Phase 7: Radiology RIS & Cardiac Diagnostics
   risCreateOrder: handleRisCreateOrder,
   risScheduleOrder: handleRisScheduleOrder,
-  risSignReport: handleRisSignReport
+  risSignReport: handleRisSignReport,
+  // Phase 8: Blood Bank
+  bloodRegisterDonation: handleBloodRegisterDonation,
+  bloodIssueUnit: handleBloodIssueUnit,
+  bloodReturnUnit: handleBloodReturnUnit,
+  bloodLogReaction: handleBloodLogReaction
 };
 
 /**
