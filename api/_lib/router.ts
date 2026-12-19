@@ -54,6 +54,14 @@ import {
   handleOpdUpdateAppointmentStatus,
   handleOpdUpsertDoctorSchedule
 } from './modules/opd';
+import {
+  handleIpdAddNursingLog,
+  handleIpdAddSoapRound,
+  handleIpdAdmit,
+  handleIpdFinalizeDischarge,
+  handleIpdRequestConsult,
+  handleIpdUpdateClearance
+} from './modules/ipd';
 
 type RpcHandler = (data: unknown, ctx: RpcContext) => Promise<unknown>;
 
@@ -115,7 +123,14 @@ const ROUTES: Record<string, RpcHandler> = {
   opdUpdateAppointmentStatus: handleOpdUpdateAppointmentStatus,
   opdRecordPreVitals: handleOpdRecordPreVitals,
   opdSaveConsult: handleOpdSaveConsult,
-  opdSaveRxTemplate: handleOpdSaveRxTemplate
+  opdSaveRxTemplate: handleOpdSaveRxTemplate,
+  // Phase 2: IPD
+  ipdAdmit: handleIpdAdmit,
+  ipdAddSoapRound: handleIpdAddSoapRound,
+  ipdAddNursingLog: handleIpdAddNursingLog,
+  ipdRequestConsult: handleIpdRequestConsult,
+  ipdUpdateClearance: handleIpdUpdateClearance,
+  ipdFinalizeDischarge: handleIpdFinalizeDischarge
 };
 
 /**

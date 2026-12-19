@@ -28,6 +28,7 @@ import { CensusBoardPage } from './pages/CensusBoardPage';
 import { DepartmentsPage } from './pages/DepartmentsPage';
 import { OpdPage } from './modules/opd/OpdPage';
 import { OpdTvQueuePage } from './modules/opd/OpdTvQueuePage';
+import { IpdPage } from './modules/ipd/IpdPage';
 
 const ProtectedRoute = ({ children, requiredPermission = null }) => {
   const { isAuthenticated, loading, can } = useAuth();
@@ -90,6 +91,7 @@ export default function App() {
                   <Route path="patient-master" element={<PatientMasterPage />} />
                   <Route path="census" element={<CensusBoardPage />} />
                   <Route path="opd" element={<OpdPage />} />
+                  <Route path="ipd" element={<IpdPage />} />
                   <Route
                     path="departments"
                     element={
