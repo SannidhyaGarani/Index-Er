@@ -1,0 +1,131 @@
+import { RpcError } from './errors';
+import { createRequestLogger } from './logger';
+import type { RpcContext } from './auth';
+import {
+  handleBootstrapFirstAdmin,
+  handleBulkImportUsers,
+  handleChangeDepartment,
+  handleClearMustChangePassword,
+  handleCreateUser,
+  handleRecordSession,
+  handleResetUserPassword,
+  handleRevokeSession,
+  handleSetUserActive,
+  handleUpdateUserPermissions,
+  handleUpdateUserProfile,
+  handleUpdateUserRole
+} from './users';
+import { handleAssignHod, handleCreateDepartment, handleUpdateDepartment } from './departments';
+import {
+  handleCreateEncounter,
+  handleDetectDuplicates,
+  handleExportAuditLogs,
+  handleGetReport,
+  handleLogPatientView,
+  handleMergePatients,
+  handleRegisterPatient,
+  handleSearchPatients,
+  handleUpdateEncounter,
+  handleUpdateOrderStatus,
+  handleUpdatePatientMaster
+} from './patients';
+import { handleAssignBed, handleReleaseBed, handleSetBedStatus, handleTransferBed } from './beds';
+import {
+  handleAbortMultipartUpload,
+  handleCompleteMultipartUpload,
+  handleConfirmReplace,
+  handleConfirmUpload,
+  handleDeleteAttachment,
+  handleGetReplaceUrl,
+  handleGetUploadUrl,
+  handleGetViewUrl,
+  handleInitMultipartUpload,
+  handlePermanentlyDelete,
+  handleRelayUpload,
+  handleRestoreAttachment,
+  handleUpdateAttachmentMeta
+} from './attachments';
+
+type RpcHandler = (data: unknown, ctx: RpcContext) => Promise<unknown>;
+
+const ROUTES: Record<string, RpcHandler> = {
+  // Users & Auth
+  bootstrapFirstAdmin: handleBootstrapFirstAdmin,
+  createUser: handleCreateUser,
+  bulkImportUsers: handleBulkImportUsers,
+  setUserActive: handleSetUserActive,
+  resetUserPassword: handleResetUserPassword,
+  updateUserRole: handleUpdateUserRole,
+  updateUserPermissions: handleUpdateUserPermissions,
+  changeDepartment: handleChangeDepartment,
+  updateUserProfile: handleUpdateUserProfile,
+  clearMustChangePassword: handleClearMustChangePassword,
+  recordSession: handleRecordSession,
+  revokeSession: handleRevokeSession,
+  // Departments
+  createDepartment: handleCreateDepartment,
+  updateDepartment: handleUpdateDepartment,
+  assignHod: handleAssignHod,
+  // Patients, UHID, Encounters & Reports
+  registerPatient: handleRegisterPatient,
+  updatePatientMaster: handleUpdatePatientMaster,
+  detectDuplicates: handleDetectDuplicates,
+  mergePatients: handleMergePatients,
+  createEncounter: handleCreateEncounter,
+  updateEncounter: handleUpdateEncounter,
+  searchPatients: handleSearchPatients,
+  updateOrderStatus: handleUpdateOrderStatus,
+  logPatientView: handleLogPatientView,
+  getReport: handleGetReport,
+  exportAuditLogs: handleExportAuditLogs,
+  // Beds / ADT
+  assignBed: handleAssignBed,
+  transferBed: handleTransferBed,
+  releaseBed: handleReleaseBed,
+  setBedStatus: handleSetBedStatus,
+  // S3 Attachments
+  getUploadUrl: handleGetUploadUrl,
+  relayUpload: handleRelayUpload,
+  initMultipartUpload: handleInitMultipartUpload,
+  completeMultipartUpload: handleCompleteMultipartUpload,
+  abortMultipartUpload: handleAbortMultipartUpload,
+  confirmUpload: handleConfirmUpload,
+  getViewUrl: handleGetViewUrl,
+  updateAttachmentMeta: handleUpdateAttachmentMeta,
+  getReplaceUrl: handleGetReplaceUrl,
+  confirmReplace: handleConfirmReplace,
+  deleteAttachment: handleDeleteAttachment,
+  restoreAttachment: handleRestoreAttachment,
+  permanentlyDelete: handlePermanentlyDelete
+};
+
+/**
+ * Framework-agnostic RPC dispatcher (reusable on Vercel, Express, Fastify, or Cloud Run).
+ */
+export async function dispatchRpc(action: string, data: unknown, ctx: RpcContext) {
+  const logger = createRequestLogger(ctx.requestId);
+  const startMs = Date.now();
+  const handler = ROUTES[action];
+
+  if (!handler) {
+    logger.warn('rpc_unknown_action', { action });
+    throw new RpcError('not-found', `Unknown RPC action: ${action}`, 404);
+  }
+
+  logger.info('rpc_start', { action });
+  try {
+    const result = await handler(data, ctx);
+    logger.info('rpc_ok', { action, durationMs: Date.now() - startMs });
+    return result;
+  } catch (err: any) {
+    logger.error('rpc_error', {
+      action,
+      durationMs: Date.now() - startMs,
+      code: err?.code || 'internal',
+      message: err?.message
+    });
+    throw err;
+  }
+}
+
+export const REGISTERED_ACTIONS = Object.keys(ROUTES);

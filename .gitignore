@@ -15,11 +15,9 @@ dist/
 *serviceAccount*.json
 *firebase-adminsdk*.json
 
-# Non-essential Firebase Cloud Functions & local emulator/test files (using Vercel Serverless /api/rpc instead)
+# Non-essential Firebase Cloud Functions & local emulator state (using Vercel Serverless /api/rpc instead)
 functions/
 emulator-data/
-scripts/
-tests/
 firebase.json
 .firebaserc
 AWS_SETUP.md
