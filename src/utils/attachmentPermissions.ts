@@ -6,6 +6,7 @@ export const ATTACHMENT_CATEGORIES = [
   'CT/MRI',
   'USG',
   'ECG',
+  'DICOM Export',
   'Prescription',
   'Medication Chart',
   'Diagnosis/Clinical Photo',
@@ -16,6 +17,24 @@ export const ATTACHMENT_CATEGORIES = [
   'ID/Insurance',
   'Other'
 ] as const;
+
+export const CATEGORY_MAX_MB: Record<string, number> = {
+  'DICOM Export': 150,
+  'CT/MRI': 100,
+  'X-Ray': 30,
+  USG: 30,
+  'Lab Report': 20,
+  'Discharge Summary': 20,
+  'MLC/Police Document': 20,
+  'Referral Letter': 15,
+  'Consent Form': 15,
+  ECG: 15,
+  Prescription: 10,
+  'Medication Chart': 10,
+  'Diagnosis/Clinical Photo': 10,
+  'ID/Insurance': 10,
+  Other: 15
+};
 
 export type AttachmentCategory = (typeof ATTACHMENT_CATEGORIES)[number];
 
@@ -98,7 +117,7 @@ export function getAttachmentPermissions(
   if (!sameDept) return empty;
 
   const isHod = user.role === 'hod';
-  const isStaff = user.role === 'staff';
+  const isStaff = user.role === 'staff' || user.role === 'pg' || user.role === 'consultant';
   const isClosed = Boolean(patient.isClosed);
 
   const canAdd = isSuperAdmin || isHod || (isStaff && !isClosed);

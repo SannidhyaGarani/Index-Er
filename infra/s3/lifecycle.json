@@ -1,0 +1,30 @@
+{
+  "Rules": [
+    {
+      "ID": "abort-incomplete-multipart-uploads",
+      "Status": "Enabled",
+      "Filter": { "Prefix": "" },
+      "AbortIncompleteMultipartUpload": {
+        "DaysAfterInitiation": 2
+      }
+    },
+    {
+      "ID": "archive-old-clinical-records",
+      "Status": "Enabled",
+      "Filter": { "Prefix": "prod/" },
+      "Transitions": [
+        { "Days": 90, "StorageClass": "STANDARD_IA" },
+        { "Days": 365, "StorageClass": "GLACIER_IR" }
+      ],
+      "NoncurrentVersionTransitions": [
+        { "NoncurrentDays": 30, "StorageClass": "GLACIER_IR" }
+      ]
+    },
+    {
+      "ID": "cleanup-dev-staging-objects",
+      "Status": "Enabled",
+      "Filter": { "Prefix": "dev/" },
+      "Expiration": { "Days": 30 }
+    }
+  ]
+}

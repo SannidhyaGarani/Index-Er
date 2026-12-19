@@ -187,8 +187,97 @@ async function uploadWithRelayFallback(params: {
   }
 }
 
+const MULTIPART_THRESHOLD = 5 * 1024 * 1024;
+const PART_SIZE = 5 * 1024 * 1024;
+
+async function uploadPartWithRetry(url: string, chunk: Blob, maxRetries = 3, signal?: AbortSignal): Promise<string> {
+  let lastErr: any;
+  for (let attempt = 1; attempt <= maxRetries; attempt++) {
+    try {
+      const res = await fetch(url, { method: 'PUT', body: chunk, signal });
+      if (!res.ok) throw new Error(`Part upload failed (HTTP ${res.status})`);
+      const etag = res.headers.get('ETag') || res.headers.get('etag') || '';
+      if (!etag) throw new Error('Missing ETag header from S3 (ensure CORS ExposeHeaders includes ETag).');
+      return etag.replace(/"/g, '');
+    } catch (err) {
+      if (signal?.aborted) throw new Error('Upload cancelled by user.');
+      lastErr = err;
+      if (attempt < maxRetries) {
+        await new Promise((r) => setTimeout(r, 400 * attempt));
+      }
+    }
+  }
+  throw lastErr || new Error('Multipart upload failed after retries.');
+}
+
+async function uploadMultipartComplete(params: {
+  patientId: string;
+  encounterId?: string;
+  uhid?: string;
+  file: File;
+  mimeType: string;
+  category: AttachmentCategory;
+  title: string;
+  note: string;
+  reportDate: string;
+  tags: string[];
+  onProgress?: (pct: number) => void;
+  signal?: AbortSignal;
+}): Promise<{ attachmentId: string }> {
+  const partCount = Math.ceil(params.file.size / PART_SIZE);
+  const init = await callFunction<
+    any,
+    { attachmentId: string; uploadId: string; partUrls: Array<{ partNumber: number; url: string }> }
+  >('initMultipartUpload', {
+    patientId: params.patientId,
+    encounterId: params.encounterId,
+    uhid: params.uhid,
+    fileName: params.file.name,
+    mimeType: params.mimeType,
+    sizeBytes: params.file.size,
+    category: params.category,
+    partCount
+  });
+
+  try {
+    const completedParts: Array<{ partNumber: number; etag: string }> = [];
+    for (let i = 0; i < init.partUrls.length; i++) {
+      const { partNumber, url } = init.partUrls[i];
+      const start = (partNumber - 1) * PART_SIZE;
+      const end = Math.min(start + PART_SIZE, params.file.size);
+      const etag = await uploadPartWithRetry(url, params.file.slice(start, end), 3, params.signal);
+      completedParts.push({ partNumber, etag });
+      if (params.onProgress) {
+        params.onProgress(10 + Math.round(((i + 1) / partCount) * 80));
+      }
+    }
+
+    await callFunction('completeMultipartUpload', {
+      patientId: params.patientId,
+      attachmentId: init.attachmentId,
+      uploadId: init.uploadId,
+      parts: completedParts,
+      title: params.title.trim() || params.file.name,
+      note: params.note.trim(),
+      reportDate: params.reportDate,
+      tags: params.tags
+    });
+    if (params.onProgress) params.onProgress(100);
+    return { attachmentId: init.attachmentId };
+  } catch (err) {
+    callFunction('abortMultipartUpload', {
+      patientId: params.patientId,
+      attachmentId: init.attachmentId,
+      uploadId: init.uploadId
+    }).catch(() => {});
+    throw err;
+  }
+}
+
 export async function uploadAttachmentComplete(params: {
   patientId: string;
+  encounterId?: string;
+  uhid?: string;
   file: File;
   category: AttachmentCategory;
   title: string;
@@ -198,6 +287,15 @@ export async function uploadAttachmentComplete(params: {
   onProgress?: (pct: number) => void;
   signal?: AbortSignal;
 }): Promise<{ attachmentId: string }> {
+  // Large files (> 5 MB: large PDFs, CT/MRI, DICOM exports) use S3 multipart upload with retry
+  if (params.file.size > MULTIPART_THRESHOLD) {
+    const inferredMime = params.file.type || (params.file.name.toLowerCase().endsWith('.dcm') ? 'application/dicom' : 'application/pdf');
+    return uploadMultipartComplete({
+      ...params,
+      mimeType: inferredMime
+    });
+  }
+
   const { mainFile, thumbFile, mimeType } = await prepareClinicalUpload(params.file, (p) => {
     if (params.onProgress) params.onProgress(Math.round(p * 0.2));
   });
@@ -209,6 +307,8 @@ export async function uploadAttachmentComplete(params: {
     { attachmentId: string; uploadUrl: string; thumbUploadUrl: string | null }
   >('getUploadUrl', {
     patientId: params.patientId,
+    encounterId: params.encounterId,
+    uhid: params.uhid,
     fileName: mainFile.name,
     mimeType,
     sizeBytes: mainFile.size,
