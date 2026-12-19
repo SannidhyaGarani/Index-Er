@@ -9,8 +9,6 @@ import { LanguageProvider } from './context/LanguageContext';
 import { AppLayout } from './components/layout/AppLayout';
 import { ForcePasswordChangeModal } from './components/auth/ForcePasswordChangeModal';
 import { LoginPage } from './pages/LoginPage';
-// TEMPORARY: Remove TempAdminSignupPage import & /temp-admin-signup route after creating your Admin & initial users
-import TempAdminSignupPage from './pages/TempAdminSignupPage';
 import { HODDashboard } from './pages/HODDashboard';
 import { PatientListPage } from './pages/PatientListPage';
 import { PatientDetailPage } from './pages/PatientDetailPage';
@@ -90,8 +88,6 @@ export default function App() {
                 {/* Portal Selector & Separate Role Login Routes */}
                 <Route path="/login" element={<LoginPage />} />
                 <Route path="/admin/login" element={<LoginPage portalRole={ROLES.SUPER_ADMIN} />} />
-                {/* TEMPORARY: Delete this route after creating your first Super Admin */}
-                <Route path="/temp-admin-signup" element={<TempAdminSignupPage />} />
                 <Route path="/hod/login" element={<LoginPage portalRole={ROLES.HOD} />} />
                 <Route path="/staff/login" element={<LoginPage portalRole={ROLES.STAFF} />} />
                 {/* Public Privacy-Safe Waiting-Room TV Queue (Token Numbers Only, Zero PHI) */}

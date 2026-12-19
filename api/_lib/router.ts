@@ -82,6 +82,11 @@ import { handleFacilityLogEntry, handleHkCloseTask } from './modules/facility';
 import { handleQualitySaveEntry } from './modules/quality';
 import { handleItCreateTicket, handleMdSendDailyDigest } from './modules/adminOffice';
 import { handleNotifSend } from './modules/notifications';
+import {
+  handleBreakGlassAccess,
+  handleForceLogoutAllUsers,
+  handleForceLogoutUser
+} from './security/authControls';
 
 type RpcHandler = (data: unknown, ctx: RpcContext) => Promise<unknown>;
 
@@ -221,7 +226,11 @@ const ROUTES: Record<string, RpcHandler> = {
   // Business Phase 11: IT, MD Executive Office & Notifications
   itCreateTicket: handleItCreateTicket,
   mdSendDailyDigest: handleMdSendDailyDigest,
-  notifSend: handleNotifSend
+  notifSend: handleNotifSend,
+  // Production Security: Break-Glass & Session Controls
+  breakGlassAccess: handleBreakGlassAccess,
+  forceLogoutUser: handleForceLogoutUser,
+  forceLogoutAllUsers: handleForceLogoutAllUsers
 };
 
 /**

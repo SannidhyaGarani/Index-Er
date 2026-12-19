@@ -32,10 +32,7 @@ export async function handleBootstrapFirstAdmin(raw: unknown, ctx: RpcContext) {
 
   const existingAdmin = await adminDb.collection('users').where('role', '==', 'superAdmin').limit(1).get();
   if (!existingAdmin.empty) {
-    throw new RpcError(
-      'already-exists',
-      'A Super Admin account already exists. Please use /admin/login and remove the temporary signup page.'
-    );
+    throw new RpcError('not-found', 'Endpoint not found.', 404);
   }
 
   let userRecord;
