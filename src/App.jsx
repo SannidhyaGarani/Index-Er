@@ -36,6 +36,7 @@ import { LisPage } from './modules/lis/LisPage';
 import { RisPage } from './modules/ris/RisPage';
 import { BloodBankPage } from './modules/bloodbank/BloodBankPage';
 import { PharmacyPage } from './modules/pharmacy/PharmacyPage';
+import { SupportSuitePage } from './modules/support/SupportSuitePage';
 
 const ProtectedRoute = ({ children, requiredPermission = null }) => {
   const { isAuthenticated, loading, can } = useAuth();
@@ -106,6 +107,7 @@ export default function App() {
                   <Route path="ris" element={<RisPage />} />
                   <Route path="bloodbank" element={<BloodBankPage />} />
                   <Route path="pharmacy" element={<PharmacyPage />} />
+                  <Route path="support" element={<SupportSuitePage />} />
                   <Route
                     path="departments"
                     element={
