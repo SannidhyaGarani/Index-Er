@@ -39,6 +39,7 @@ import { PharmacyPage } from './modules/pharmacy/PharmacyPage';
 import { SupportSuitePage } from './modules/support/SupportSuitePage';
 import { FrontOfficePage } from './modules/frontoffice/FrontOfficePage';
 import { BillingPage } from './modules/billing/BillingPage';
+import { TpaPage } from './modules/tpa/TpaPage';
 
 const ProtectedRoute = ({ children, requiredPermission = null }) => {
   const { isAuthenticated, loading, can } = useAuth();
@@ -112,6 +113,7 @@ export default function App() {
                   <Route path="support" element={<SupportSuitePage />} />
                   <Route path="front-office" element={<FrontOfficePage />} />
                   <Route path="billing" element={<BillingPage />} />
+                  <Route path="tpa" element={<TpaPage />} />
                   <Route
                     path="departments"
                     element={
