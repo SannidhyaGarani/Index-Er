@@ -113,6 +113,21 @@ export async function handleLisCreateOrder(raw: unknown, ctx: RpcContext) {
     updatedAt: FieldValue.serverTimestamp()
   });
 
+  // Emit non-clinical billing charge event for running IPD/OPD bill
+  await adminDb.collection('billingCharges').add({
+    uhid: data.uhid,
+    source: 'LIS',
+    refId: ref.id,
+    item: `Lab: ${meta.name}`,
+    category: 'lab',
+    qty: 1,
+    unitPrice: meta.price,
+    gstPct: 0,
+    billed: false,
+    departmentId: 'dept-bill',
+    createdAt: FieldValue.serverTimestamp()
+  });
+
   await writeAuditLog(adminDb, {
     departmentId: data.departmentId,
     actorUid: caller.uid,

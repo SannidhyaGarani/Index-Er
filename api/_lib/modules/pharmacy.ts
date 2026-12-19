@@ -257,6 +257,25 @@ export async function handlePharmacyDispense(raw: unknown, ctx: RpcContext) {
         createdAt: FieldValue.serverTimestamp()
       });
     }
+
+    // Emit non-clinical billing charge event for running IPD bill
+    if (data.channel === 'ip_indent') {
+      const bcRef = adminDb.collection('billingCharges').doc();
+      tx.set(bcRef, {
+        id: bcRef.id,
+        uhid: data.uhid,
+        source: 'PHARMACY',
+        refId: invoiceNo,
+        item: `Rx: ${drug.generic} ${drug.strength}`,
+        category: 'pharmacy',
+        qty: data.qty,
+        unitPrice: totals.total / data.qty,
+        gstPct: 0,
+        billed: false,
+        departmentId: 'dept-bill',
+        createdAt: FieldValue.serverTimestamp()
+      });
+    }
   });
 
   await writeAuditLog(adminDb, {

@@ -71,6 +71,7 @@ import { handleBloodIssueUnit, handleBloodLogReaction, handleBloodRegisterDonati
 import { handlePharmacyDispense, handlePharmacyReceiveGrn, handlePharmacyReturn } from './modules/pharmacy';
 import { handleSupportCreateEntry } from './modules/support';
 import { handleFoCreateVisit, handleFoIssuePass, handleFoLogEnquiryOrCall } from './modules/frontoffice';
+import { handleBillingCloseCounter, handleBillingCreateBill, handleBillingCreateReversal } from './modules/billing';
 
 type RpcHandler = (data: unknown, ctx: RpcContext) => Promise<unknown>;
 
@@ -172,7 +173,11 @@ const ROUTES: Record<string, RpcHandler> = {
   // Business Phase 1: Front Office
   foCreateVisit: handleFoCreateVisit,
   foIssuePass: handleFoIssuePass,
-  foLogEnquiryOrCall: handleFoLogEnquiryOrCall
+  foLogEnquiryOrCall: handleFoLogEnquiryOrCall,
+  // Business Phase 2: Billing
+  billingCreateBill: handleBillingCreateBill,
+  billingCreateReversal: handleBillingCreateReversal,
+  billingCloseCounter: handleBillingCloseCounter
 };
 
 /**
