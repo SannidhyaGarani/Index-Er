@@ -5,6 +5,7 @@ import {
   orderBy,
   query,
   where,
+  limit,
   runTransaction,
   serverTimestamp,
   updateDoc
@@ -23,7 +24,10 @@ export const subscribeDepartmentBeds = (
   }
   const q = query(
     collection(db, 'beds'),
-    where('departmentId', '==', departmentId)
+    where('departmentId', '==', departmentId),
+    orderBy('area', 'asc'),
+    orderBy('label', 'asc'),
+    limit(120)
   );
   return onSnapshot(
     q,

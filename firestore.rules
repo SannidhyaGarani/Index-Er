@@ -2,7 +2,7 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // ---- Role & Department Helper Functions ----
+    // ---- Role, Permission & Department Helpers ----
     function isSignedIn() {
       return request.auth != null;
     }
@@ -25,12 +25,28 @@ service cloud.firestore {
       return request.auth.token.departmentId;
     }
 
+    function perms() {
+      return request.auth.token.permissions is list ? request.auth.token.permissions : [];
+    }
+
+    function hasPerm(p) {
+      return activeUser() && (role() == 'superAdmin' || p in perms());
+    }
+
     function isSuperAdmin() {
       return activeUser() && role() == 'superAdmin';
     }
 
     function isHodOf(dept) {
       return activeUser() && role() == 'hod' && deptId() == dept;
+    }
+
+    function isConsultantOf(dept) {
+      return activeUser() && role() == 'consultant' && deptId() == dept;
+    }
+
+    function isPgOf(dept) {
+      return activeUser() && role() == 'pg' && deptId() == dept;
     }
 
     function isStaffOf(dept) {
@@ -41,87 +57,104 @@ service cloud.firestore {
       return activeUser() && (role() == 'superAdmin' || deptId() == dept);
     }
 
-    // ---- Patient Validation Helpers ----
+    // Chain-of-control helper matching api/_lib/permissions.ts
+    function canProvisionRole(actorRole, actorDept, targetRole, targetDept) {
+      return (actorRole == 'superAdmin')
+        || (actorRole == 'hod' && actorDept == targetDept && targetRole in ['consultant', 'pg', 'staff'])
+        || (actorRole == 'consultant' && actorDept == targetDept && targetRole in ['pg', 'staff']);
+    }
+
     function isValidTriage(triage) {
       return triage in ['Red', 'Orange', 'Yellow', 'Green', 'Black'];
     }
 
     function isValidStatus(status) {
       return status in [
-        'Stable',
-        'Under Observation',
-        'Improving',
-        'Deteriorating',
-        'Critical',
-        'Shifted to OT',
-        'Awaiting Bed',
-        'Discharged',
-        'Admitted',
-        'Referred',
-        'LAMA / DAMA',
-        'Absconded',
-        'Deceased'
+        'Active', 'Stable', 'Under Observation', 'Improving', 'Deteriorating',
+        'Critical', 'Shifted to OT', 'Awaiting Bed', 'Discharged', 'Admitted',
+        'Referred', 'LAMA / DAMA', 'Absconded', 'Deceased', 'Completed', 'Cancelled'
       ];
+    }
+
+    function noFullAadhaar(data) {
+      return !(data.demographics is map && 'aadhaar' in data.demographics)
+        && (
+          !(data.demographics is map)
+          || !('aadhaarLast4' in data.demographics)
+          || data.demographics.aadhaarLast4 == null
+          || (data.demographics.aadhaarLast4 is string && data.demographics.aadhaarLast4.matches('^[0-9]{4}$'))
+        );
     }
 
     function validPatientCreate(data) {
       return data.departmentId is string && data.departmentId.size() > 0
-        && data.erNumber is string && data.erNumber.size() > 0
-        && isValidTriage(data.triage)
-        && isValidStatus(data.status)
         && data.demographics is map
         && data.demographics.name is string && data.demographics.name.size() > 0
-        && data.demographics.age is number && data.demographics.age >= 0 && data.demographics.age <= 130
+        && noFullAadhaar(data)
         && data.createdBy == request.auth.uid
         && data.isDeleted == false
-        && data.isClosed is bool
-        && data.consentGiven is bool;
+        && data.consentGiven is bool
+        && (
+          !('erNumber' in data)
+          || (isValidTriage(data.triage) && isValidStatus(data.status) && data.demographics.age is number && data.demographics.age >= 0 && data.demographics.age <= 130)
+        );
     }
 
-    // ---- 1. users/{uid} ----
+    // ---- 1. users/{uid} & sessions ----
+    // All user provisioning/role/active updates MUST go through api/_lib/users.ts (Admin SDK)
     match /users/{uid} {
       allow read: if isSignedIn() && (
         request.auth.uid == uid
         || isSuperAdmin()
-        || (activeUser() && role() == 'hod' && resource.data.departmentId == deptId())
+        || (activeUser() && role() in ['hod', 'consultant'] && resource.data.departmentId == deptId())
       );
       allow create, delete: if false;
       allow update: if activeUser()
         && request.auth.uid == uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'fcmTokens',
-          'language',
-          'theme',
-          'updatedAt'
+          'fcmTokens', 'language', 'theme', 'updatedAt'
         ]);
+
+      match /sessions/{sessionId} {
+        allow read: if isSuperAdmin()
+          || (activeUser() && request.auth.uid == uid)
+          || (activeUser() && role() == 'hod' && get(userPath(uid)).data.departmentId == deptId());
+        allow write: if false;
+      }
     }
 
-    // ---- 2. departments/{deptId} ----
+    // Provisioning requests (optional audit queue) strictly enforce chain of control in rules too
+    match /userProvisionRequests/{reqId} {
+      allow read: if isSuperAdmin() || (activeUser() && resource.data.requestedBy == request.auth.uid);
+      allow create: if activeUser()
+        && request.resource.data.requestedBy == request.auth.uid
+        && canProvisionRole(role(), deptId(), request.resource.data.targetRole, request.resource.data.departmentId);
+      allow update, delete: if false;
+    }
+
+    // ---- 2. departments/{departmentId} ----
     match /departments/{departmentId} {
-      allow read: if sameDept(departmentId);
+      allow read: if activeUser();
       allow create, update: if isSuperAdmin();
       allow delete: if false;
     }
 
-    // ---- 3. patients/{patientId} and subcollections ----
+    // ---- 3. patients/{patientId} (Unified UHID master & legacy ER patients) ----
     match /patients/{patientId} {
       allow read: if sameDept(resource.data.departmentId)
         && (resource.data.isDeleted == false || isHodOf(resource.data.departmentId) || isSuperAdmin());
 
-      allow create: if (isStaffOf(request.resource.data.departmentId) || isHodOf(request.resource.data.departmentId) || isSuperAdmin())
+      allow create: if sameDept(request.resource.data.departmentId)
         && validPatientCreate(request.resource.data);
 
       allow update: if sameDept(resource.data.departmentId)
-        // Immutable audit/ownership fields
         && request.resource.data.departmentId == resource.data.departmentId
-        && request.resource.data.erNumber == resource.data.erNumber
         && request.resource.data.createdBy == resource.data.createdBy
-        && isValidTriage(request.resource.data.triage)
-        && isValidStatus(request.resource.data.status)
-        && request.resource.data.demographics.age is number
-        // Closed case protection: staff cannot edit closed cases; HOD/superAdmin can reopen with reason
+        && (!('erNumber' in resource.data) || request.resource.data.erNumber == resource.data.erNumber)
+        && noFullAadhaar(request.resource.data)
         && (
-          resource.data.isClosed == false
+          !('isClosed' in resource.data)
+          || resource.data.isClosed == false
           || (
             (isHodOf(resource.data.departmentId) || isSuperAdmin())
             && (
@@ -130,7 +163,6 @@ service cloud.firestore {
             )
           )
         )
-        // Soft delete guard: only HOD or superAdmin may set isDeleted = true
         && (
           request.resource.data.isDeleted == resource.data.isDeleted
           || (request.resource.data.isDeleted == true && (isHodOf(resource.data.departmentId) || isSuperAdmin()))
@@ -138,7 +170,7 @@ service cloud.firestore {
 
       allow delete: if false;
 
-      // Append-only subcollections for clinical integrity (no staff update/delete)
+      // Append-only clinical subcollections
       match /vitals/{vitalId} {
         allow read: if sameDept(get(/databases/$(database)/documents/patients/$(patientId)).data.departmentId);
         allow create: if sameDept(get(/databases/$(database)/documents/patients/$(patientId)).data.departmentId)
@@ -160,7 +192,6 @@ service cloud.firestore {
         allow create: if sameDept(get(/databases/$(database)/documents/patients/$(patientId)).data.departmentId)
           && get(/databases/$(database)/documents/patients/$(patientId)).data.isClosed == false
           && request.resource.data.createdBy == request.auth.uid;
-        // Staff cannot update/delete orders directly; Cloud Function handles order status transitions cleanly
         allow update, delete: if false;
       }
 
@@ -172,47 +203,107 @@ service cloud.firestore {
         allow update, delete: if false;
       }
 
-      // S3 attachment metadata: read-only for clients (department-scoped); all writes via Cloud Functions
+      // S3 attachment metadata: strictly read-only for clients; all writes via /api/rpc
       match /attachments/{attachmentId} {
         allow read: if sameDept(get(/databases/$(database)/documents/patients/$(patientId)).data.departmentId)
           && (
             resource.data.status == 'active'
-            || (
-              resource.data.status == 'deleted'
-              && (isHodOf(get(/databases/$(database)/documents/patients/$(patientId)).data.departmentId) || isSuperAdmin())
-            )
-            || (
-              resource.data.status == 'pending'
-              && resource.data.uploadedBy.uid == request.auth.uid
-            )
+            || (resource.data.status == 'deleted' && (isHodOf(get(/databases/$(database)/documents/patients/$(patientId)).data.departmentId) || isSuperAdmin()))
+            || (resource.data.status == 'pending' && resource.data.uploadedBy.uid == request.auth.uid)
           );
-        allow create, update, delete: if false;
+        allow write: if false;
       }
     }
 
-    // ---- 4. beds/{bedId} ----
-    match /beds/{bedId} {
+    // ---- 4. encounters/{encounterId} ----
+    match /encounters/{encounterId} {
       allow read: if sameDept(resource.data.departmentId);
-      allow create: if isHodOf(request.resource.data.departmentId) || isSuperAdmin();
+      allow create: if sameDept(request.resource.data.departmentId)
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.type in ['ER', 'OPD', 'IPD', 'DAYCARE'];
+      allow update: if sameDept(resource.data.departmentId)
+        && request.resource.data.uhid == resource.data.uhid
+        && request.resource.data.departmentId == resource.data.departmentId;
+      allow delete: if false;
+
+      match /vitals/{vitalId} {
+        allow read: if sameDept(get(/databases/$(database)/documents/encounters/$(encounterId)).data.departmentId);
+        allow create: if sameDept(get(/databases/$(database)/documents/encounters/$(encounterId)).data.departmentId)
+          && request.resource.data.recordedBy == request.auth.uid;
+        allow update, delete: if false;
+      }
+
+      match /notes/{noteId} {
+        allow read: if sameDept(get(/databases/$(database)/documents/encounters/$(encounterId)).data.departmentId);
+        allow create: if sameDept(get(/databases/$(database)/documents/encounters/$(encounterId)).data.departmentId)
+          && request.resource.data.createdBy == request.auth.uid;
+        allow update, delete: if false;
+      }
+    }
+
+    // ---- 5. Bed & Ward Hierarchy (1,500 beds) + Aggregate Census Counters ----
+    match /buildings/{id} {
+      allow read: if activeUser();
+      allow write: if isSuperAdmin();
+    }
+    match /floors/{id} {
+      allow read: if activeUser();
+      allow write: if isSuperAdmin();
+    }
+    match /wards/{id} {
+      allow read: if activeUser();
+      allow write: if isSuperAdmin();
+    }
+    match /rooms/{id} {
+      allow read: if activeUser();
+      allow write: if isSuperAdmin();
+    }
+
+    match /beds/{bedId} {
+      allow read: if sameDept(resource.data.departmentId) || hasPerm('beds.view');
+      allow create: if isSuperAdmin() || isHodOf(request.resource.data.departmentId);
       allow update: if sameDept(resource.data.departmentId)
         && request.resource.data.departmentId == resource.data.departmentId;
       allow delete: if false;
     }
 
-    // ---- 5. counters/{counterId} ----
+    match /bedHistory/{histId} {
+      allow read: if isSuperAdmin() || (activeUser() && resource.data.departmentId == deptId());
+      allow write: if false;
+    }
+
+    match /wardStats/{wardId} {
+      allow read: if isSuperAdmin() || (activeUser() && resource.data.departmentId == deptId()) || hasPerm('beds.view');
+      allow write: if false;
+    }
+
+    match /hospitalStats/{statId} {
+      allow read: if activeUser();
+      allow write: if false;
+    }
+
+    // ---- 6. Counters, Audit, Merge Logs, Rate Limits ----
     match /counters/{counterId} {
       allow read: if activeUser() && (isSuperAdmin() || counterId.matches('^' + deptId() + '_[0-9]{4}$'));
       allow create, update: if activeUser() && (isSuperAdmin() || counterId.matches('^' + deptId() + '_[0-9]{4}$'));
       allow delete: if false;
     }
 
-    // ---- 6. auditLogs/{id} (Cloud Functions write only) ----
     match /auditLogs/{logId} {
       allow read: if isSuperAdmin() || (activeUser() && role() == 'hod' && resource.data.departmentId == deptId());
       allow write: if false;
     }
 
-    // ---- 7. notifications/{id} (Owner read/mark read only) ----
+    match /mergeLogs/{mergeId} {
+      allow read: if isSuperAdmin() || hasPerm('mrd.view') || (activeUser() && role() == 'hod');
+      allow write: if false;
+    }
+
+    match /rateLimits/{bucketId} {
+      allow read, write: if false;
+    }
+
+    // ---- 7. Notifications, Alert Settings, Activity, Daily Stats ----
     match /notifications/{notifId} {
       allow read: if activeUser() && resource.data.toUid == request.auth.uid;
       allow update: if activeUser()
@@ -221,13 +312,11 @@ service cloud.firestore {
       allow create, delete: if false;
     }
 
-    // ---- 8. alertSettings/{hodUid} (Owner only) ----
     match /alertSettings/{hodUid} {
       allow read, create, update: if activeUser() && request.auth.uid == hodUid;
       allow delete: if false;
     }
 
-    // ---- 9. activity/{id} ----
     match /activity/{activityId} {
       allow read: if sameDept(resource.data.departmentId);
       allow create: if sameDept(request.resource.data.departmentId)
@@ -235,9 +324,8 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
-    // ---- 10. dailyStats/{id} (Cloud Functions write only) ----
     match /dailyStats/{statId} {
-      allow read: if sameDept(resource.data.departmentId);
+      allow read: if isSuperAdmin() || sameDept(resource.data.departmentId);
       allow write: if false;
     }
 

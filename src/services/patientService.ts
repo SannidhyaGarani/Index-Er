@@ -80,15 +80,19 @@ export const subscribeActivePatients = (
     return () => {};
   }
 
-  const q = query(collection(db, 'patients'), where('departmentId', '==', departmentId));
+  const q = query(
+    collection(db, 'patients'),
+    where('departmentId', '==', departmentId),
+    where('isDeleted', '==', false),
+    where('isClosed', '==', false),
+    orderBy('arrival.dateTime', 'desc'),
+    limit(150)
+  );
 
   return onSnapshot(
     q,
     (snap) => {
-      const list = snap.docs
-        .map((d) => normalizePatientDoc(d.id, d.data()))
-        .filter((p) => !p.isDeleted && !p.isClosed)
-        .sort((a, b) => new Date(b.arrivalDate || 0).getTime() - new Date(a.arrivalDate || 0).getTime());
+      const list = snap.docs.map((d) => normalizePatientDoc(d.id, d.data()));
       callback(list);
     },
     (err) => {
@@ -131,35 +135,36 @@ export const getPatientsPage = async ({
   filter?: string;
   pageSize?: number;
   cursor?: DocumentSnapshot | number | null;
-}): Promise<{ patients: PatientRecord[]; lastDoc: any; hasMore: boolean }> => {
-  const snap = await getDocs(
-    query(collection(db, 'patients'), where('departmentId', '==', departmentId))
-  );
-
-  let list = snap.docs
-    .map((d) => normalizePatientDoc(d.id, d.data()))
-    .filter((p) => !p.isDeleted);
+}): Promise<{ patients: PatientRecord[]; lastDoc: DocumentSnapshot | null; hasMore: boolean }> => {
+  const patientsRef = collection(db, 'patients');
+  const constraints: any[] = [
+    where('departmentId', '==', departmentId),
+    where('isDeleted', '==', false)
+  ];
 
   if (['Red', 'Orange', 'Yellow', 'Green', 'Black'].includes(filter)) {
-    list = list.filter((p) => p.triageCategory === filter);
+    constraints.push(where('triage', '==', filter));
   } else if (filter === 'MLC') {
-    list = list.filter((p) => Boolean(p.isMLC));
+    constraints.push(where('mlc.isMlc', '==', true));
   } else if (filter === 'Observation') {
-    list = list.filter((p) => p.status === 'Under Observation');
+    constraints.push(where('status', '==', 'Under Observation'));
   } else if (filter === 'Outcomes') {
-    list = list.filter((p) => Boolean(p.isClosed));
+    constraints.push(where('isClosed', '==', true));
   }
 
-  list.sort((a, b) => new Date(b.arrivalDate || 0).getTime() - new Date(a.arrivalDate || 0).getTime());
+  constraints.push(orderBy('arrival.dateTime', 'desc'));
+  if (cursor && typeof cursor !== 'number') {
+    constraints.push(startAfter(cursor));
+  }
+  constraints.push(limit(pageSize + 1));
 
-  const startIndex = typeof cursor === 'number' ? cursor : 0;
-  const page = list.slice(startIndex, startIndex + pageSize);
-  const nextIndex = startIndex + page.length;
-  const hasMore = nextIndex < list.length;
+  const snap = await getDocs(query(patientsRef, ...constraints));
+  const hasMore = snap.docs.length > pageSize;
+  const docs = hasMore ? snap.docs.slice(0, pageSize) : snap.docs;
 
   return {
-    patients: page,
-    lastDoc: hasMore ? nextIndex : null,
+    patients: docs.map((d) => normalizePatientDoc(d.id, d.data())),
+    lastDoc: docs.length > 0 ? docs[docs.length - 1] : null,
     hasMore
   };
 };
