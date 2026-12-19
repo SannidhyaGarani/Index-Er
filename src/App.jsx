@@ -40,6 +40,7 @@ import { SupportSuitePage } from './modules/support/SupportSuitePage';
 import { FrontOfficePage } from './modules/frontoffice/FrontOfficePage';
 import { BillingPage } from './modules/billing/BillingPage';
 import { TpaPage } from './modules/tpa/TpaPage';
+import { AccountsPage } from './modules/accounts/AccountsPage';
 
 const ProtectedRoute = ({ children, requiredPermission = null }) => {
   const { isAuthenticated, loading, can } = useAuth();
@@ -114,6 +115,7 @@ export default function App() {
                   <Route path="front-office" element={<FrontOfficePage />} />
                   <Route path="billing" element={<BillingPage />} />
                   <Route path="tpa" element={<TpaPage />} />
+                  <Route path="accounts" element={<AccountsPage />} />
                   <Route
                     path="departments"
                     element={

@@ -73,6 +73,7 @@ import { handleSupportCreateEntry } from './modules/support';
 import { handleFoCreateVisit, handleFoIssuePass, handleFoLogEnquiryOrCall } from './modules/frontoffice';
 import { handleBillingCloseCounter, handleBillingCreateBill, handleBillingCreateReversal } from './modules/billing';
 import { handleTpaCreateClaim, handleTpaUpdateClaim } from './modules/tpa';
+import { handleAccountsBankRecon, handleAccountsDoctorPayout, handleAccountsPostJournal } from './modules/accounts';
 
 type RpcHandler = (data: unknown, ctx: RpcContext) => Promise<unknown>;
 
@@ -181,7 +182,11 @@ const ROUTES: Record<string, RpcHandler> = {
   billingCloseCounter: handleBillingCloseCounter,
   // Business Phase 3: Insurance, TPA & Schemes
   tpaCreateClaim: handleTpaCreateClaim,
-  tpaUpdateClaim: handleTpaUpdateClaim
+  tpaUpdateClaim: handleTpaUpdateClaim,
+  // Business Phase 4: Accounts & Finance
+  accountsPostJournal: handleAccountsPostJournal,
+  accountsBankRecon: handleAccountsBankRecon,
+  accountsDoctorPayout: handleAccountsDoctorPayout
 };
 
 /**
