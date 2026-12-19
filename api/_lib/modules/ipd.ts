@@ -316,6 +316,23 @@ export async function handleIpdFinalizeDischarge(raw: unknown, ctx: RpcContext) 
     } catch {
       // Non-fatal if bed already released
     }
+    // Auto-trigger housekeeping deep-clean task (bed stays `cleaning` until HK closes this task)
+    const hkRef = adminDb.collection('housekeepingTasks').doc();
+    await hkRef.set({
+      id: hkRef.id,
+      department: 'housekeeping',
+      departmentId: 'dept-hk',
+      title: `Discharge clean — Bed ${adm.bedId}`,
+      bedId: adm.bedId,
+      wardId: adm.wardId || null,
+      triggerEvent: `IPD_${data.type.toUpperCase()}`,
+      status: 'pending',
+      checklistCompleted: false,
+      bedFreed: false,
+      createdBy: caller.uid,
+      createdAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp()
+    });
   }
 
   await writeAuditLog(adminDb, {
