@@ -17,17 +17,61 @@ export const HOSPITAL_MODULES = [
   'pharmacy',
   'bloodbank',
   'ot',
+  'frontoffice',
   'billing',
-  'mrd',
-  'hr',
+  'tpa',
+  'accounts',
+  'crm',
   'marketing',
+  'hr',
+  'stores',
   'inventory',
+  'biomed',
+  'maint',
+  'housekeeping',
+  'security',
+  'laundry',
+  'transport',
+  'mrd',
+  'quality',
+  'compliance',
   'it',
+  'exec',
+  'notifications',
   'reports',
   'alerts',
   'audit'
 ] as const;
 export type HospitalModule = (typeof HOSPITAL_MODULES)[number];
+
+/**
+ * Non-clinical business, admin and facility department IDs that must NEVER read clinical notes.
+ */
+export const NON_CLINICAL_DEPT_IDS = [
+  'dept-front',
+  'dept-bill',
+  'dept-tpa',
+  'dept-accounts',
+  'dept-crm',
+  'dept-mkt',
+  'dept-hr',
+  'dept-stores',
+  'dept-biomed',
+  'dept-maint',
+  'dept-hk',
+  'dept-security',
+  'dept-laundry',
+  'dept-transport',
+  'dept-mrd',
+  'dept-quality',
+  'dept-it',
+  'dept-admin'
+] as const;
+
+export function isNonClinicalDepartment(departmentId?: string | null): boolean {
+  if (!departmentId) return false;
+  return (NON_CLINICAL_DEPT_IDS as readonly string[]).includes(departmentId);
+}
 
 export const PERMISSION_CATALOGUE = [
   // Patients & Encounters
@@ -77,19 +121,56 @@ export const PERMISSION_CATALOGUE = [
   'attachments.delete',
   'attachments.restore',
   'attachments.purge',
-  // Business / Support / Admin
+  // Business: Front Office, Billing, TPA, Accounts, CRM, Marketing
+  'frontoffice.view',
+  'frontoffice.manage',
+  'frontoffice.pass',
   'billing.view',
   'billing.create',
   'billing.discount',
   'billing.refund',
-  'mrd.view',
-  'mrd.merge',
-  'hr.view',
-  'hr.manage',
+  'billing.close',
+  'tpa.view',
+  'tpa.manage',
+  'accounts.view',
+  'accounts.manage',
+  'accounts.export',
+  'crm.view',
+  'crm.manage',
   'marketing.view',
   'marketing.manage',
+  // HR, Stores & Inventory
+  'hr.view',
+  'hr.manage',
+  'stores.view',
+  'stores.manage',
+  'stores.po',
+  // Facility & Support
+  'biomed.view',
+  'biomed.manage',
+  'maint.view',
+  'maint.manage',
+  'housekeeping.view',
+  'housekeeping.manage',
+  'security.view',
+  'security.manage',
+  'laundry.view',
+  'laundry.manage',
+  'transport.view',
+  'transport.manage',
+  // MRD, Quality, Compliance
+  'mrd.view',
+  'mrd.merge',
+  'mrd.manage',
+  'quality.view',
+  'quality.manage',
+  'compliance.view',
+  'compliance.manage',
+  // IT, Admin, Executive & Notifications
   'it.view',
   'it.manage',
+  'exec.view',
+  'notifications.send',
   'reports.view',
   'reports.export',
   'audit.view',
@@ -154,16 +235,61 @@ export const DESIGNATION_PERMISSION_TEMPLATES: Record<string, PermissionKey[]> =
     'beds.view', 'beds.assign', 'beds.release',
     'attachments.view', 'attachments.upload'
   ],
-  'Billing Clerk': [
-    'patient.chart.view', 'billing.view', 'billing.create', 'reports.view'
-  ],
-  Pharmacist: [
-    'patient.chart.view', 'pharmacy.view', 'pharmacy.dispense', 'medications.record'
-  ],
+  // Non-clinical Business, Admin & Facility templates — NEVER grant clinical note permissions
   Receptionist: [
-    'patient.chart.view', 'patient.register', 'patient.edit',
-    'encounter.create', 'opd.view', 'er.view', 'beds.view'
+    'frontoffice.view', 'frontoffice.manage', 'frontoffice.pass',
+    'patient.register', 'patient.edit', 'encounter.create', 'opd.view', 'beds.view'
   ],
+  'Billing Clerk': [
+    'billing.view', 'billing.create', 'billing.close', 'reports.view'
+  ],
+  'TPA Executive': [
+    'tpa.view', 'tpa.manage', 'billing.view', 'attachments.view', 'attachments.upload', 'reports.view'
+  ],
+  Accountant: [
+    'accounts.view', 'accounts.manage', 'accounts.export', 'billing.view', 'billing.discount', 'billing.refund', 'reports.view', 'reports.export'
+  ],
+  'CRM Executive': [
+    'crm.view', 'crm.manage', 'notifications.send', 'reports.view'
+  ],
+  'Marketing Executive': [
+    'marketing.view', 'marketing.manage', 'crm.view', 'reports.view'
+  ],
+  'HR Executive': [
+    'hr.view', 'hr.manage', 'users.view', 'departments.view', 'attachments.view', 'attachments.upload', 'reports.view'
+  ],
+  'Store Keeper': [
+    'stores.view', 'stores.manage', 'stores.po', 'reports.view'
+  ],
+  'Biomedical Engineer': [
+    'biomed.view', 'biomed.manage', 'maint.view', 'reports.view'
+  ],
+  'Housekeeping Supervisor': [
+    'housekeeping.view', 'housekeeping.manage', 'beds.view'
+  ],
+  'Security Guard': [
+    'security.view', 'security.manage', 'frontoffice.pass'
+  ],
+  'MRD Clerk': [
+    'mrd.view', 'mrd.manage', 'mrd.merge', 'patient.edit', 'patient.merge',
+    'attachments.view', 'attachments.upload', 'reports.view', 'audit.view'
+  ],
+  'MRD Officer': [
+    'mrd.view', 'mrd.manage', 'mrd.merge', 'patient.edit', 'patient.merge',
+    'attachments.view', 'attachments.upload', 'reports.view', 'audit.view'
+  ],
+  'Quality Officer': [
+    'quality.view', 'quality.manage', 'compliance.view', 'compliance.manage', 'reports.view', 'audit.view'
+  ],
+  'IT Support': [
+    'it.view', 'it.manage', 'users.view', 'departments.view', 'audit.view', 'notifications.send'
+  ],
+  MD: [
+    'exec.view', 'reports.view', 'reports.export', 'audit.view', 'audit.export',
+    'billing.view', 'tpa.view', 'accounts.view', 'hr.view', 'marketing.view',
+    'quality.view', 'compliance.view', 'departments.view', 'beds.view', 'notifications.send'
+  ],
+  Pharmacist: ['pharmacy.view', 'pharmacy.dispense', 'medications.record'],
   'Lab Technician': [
     'patient.chart.view', 'lab.order', 'lab.result.enter', 'orders.update',
     'attachments.view', 'attachments.upload'
@@ -171,19 +297,6 @@ export const DESIGNATION_PERMISSION_TEMPLATES: Record<string, PermissionKey[]> =
   'Radiology Technician': [
     'patient.chart.view', 'radiology.order', 'orders.update',
     'attachments.view', 'attachments.upload'
-  ],
-  'MRD Officer': [
-    'patient.chart.view', 'patient.edit', 'patient.merge',
-    'mrd.view', 'mrd.merge', 'attachments.view', 'attachments.upload', 'reports.view', 'audit.view'
-  ],
-  'HR Executive': [
-    'hr.view', 'hr.manage', 'users.view', 'departments.view', 'reports.view'
-  ],
-  'Marketing Executive': [
-    'marketing.view', 'marketing.manage', 'reports.view'
-  ],
-  'IT Support': [
-    'it.view', 'it.manage', 'users.view', 'departments.view', 'audit.view'
   ]
 };
 
