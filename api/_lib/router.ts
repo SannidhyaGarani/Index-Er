@@ -92,6 +92,7 @@ import {
   handleDpdpRecordConsent,
   handleSensitiveFieldAccessLog
 } from './modules/dpdp';
+import { handleUpdateSystemFlags } from './modules/systemFlags';
 
 type RpcHandler = (data: unknown, ctx: RpcContext) => Promise<unknown>;
 
@@ -239,7 +240,9 @@ const ROUTES: Record<string, RpcHandler> = {
   // DPDP Act 2023 & Sensitive-Field Protection
   dpdpRecordConsent: handleDpdpRecordConsent,
   dpdpDataRequest: handleDpdpDataRequest,
-  sensitiveFieldAccessLog: handleSensitiveFieldAccessLog
+  sensitiveFieldAccessLog: handleSensitiveFieldAccessLog,
+  // System Flags / Maintenance / Read-Only / Training Mode
+  updateSystemFlags: handleUpdateSystemFlags
 };
 
 /**
