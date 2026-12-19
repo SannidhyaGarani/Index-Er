@@ -79,6 +79,7 @@ import { handleMktCreateCampaign, handleMktSaveCamp, handleMktSavePackage, handl
 import { handleHrApplyLeave, handleHrRunPayroll, handleHrSaveEmployee, handleHrSaveRoster } from './modules/hr';
 import { handleStoresIssueItem, handleStoresSaveAsset, handleStoresUpsertP2P } from './modules/stores';
 import { handleFacilityLogEntry, handleHkCloseTask } from './modules/facility';
+import { handleQualitySaveEntry } from './modules/quality';
 
 type RpcHandler = (data: unknown, ctx: RpcContext) => Promise<unknown>;
 
@@ -212,7 +213,9 @@ const ROUTES: Record<string, RpcHandler> = {
   storesSaveAsset: handleStoresSaveAsset,
   // Business Phase 9: Facility & Housekeeping
   facilityLogEntry: handleFacilityLogEntry,
-  hkCloseTask: handleHkCloseTask
+  hkCloseTask: handleHkCloseTask,
+  // Business Phase 10: Quality, MRD & Compliance
+  qualitySaveEntry: handleQualitySaveEntry
 };
 
 /**
