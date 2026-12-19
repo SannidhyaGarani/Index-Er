@@ -45,6 +45,7 @@ import {
   handleRestoreAttachment,
   handleUpdateAttachmentMeta
 } from './attachments';
+import { handleAddClinicalAddendum, handleCheckOrderSafety } from './clinicalCore/signature';
 
 type RpcHandler = (data: unknown, ctx: RpcContext) => Promise<unknown>;
 
@@ -96,7 +97,10 @@ const ROUTES: Record<string, RpcHandler> = {
   confirmReplace: handleConfirmReplace,
   deleteAttachment: handleDeleteAttachment,
   restoreAttachment: handleRestoreAttachment,
-  permanentlyDelete: handlePermanentlyDelete
+  permanentlyDelete: handlePermanentlyDelete,
+  // Shared Clinical Core
+  addClinicalAddendum: handleAddClinicalAddendum,
+  checkOrderSafety: handleCheckOrderSafety
 };
 
 /**
