@@ -18,7 +18,17 @@ import {
   BellRing,
   FileCheck,
   Settings,
-  LogOut
+  LogOut,
+  CalendarClock,
+  ClipboardList,
+  HeartPulse,
+  Scissors,
+  Baby,
+  FlaskConical,
+  ScanLine,
+  Droplets,
+  Pill,
+  Wrench
 } from 'lucide-react';
 import { BottomSheet } from '../common/BottomSheet';
 
@@ -37,6 +47,16 @@ export const BottomNav = () => {
 
   const moreItems = [
     { label: 'Module Launcher', path: '/modules', icon: LayoutGrid, show: true },
+    { label: 'OPD & Queue', path: '/opd', icon: CalendarClock, show: true },
+    { label: 'IPD & MAR', path: '/ipd', icon: ClipboardList, show: true },
+    { label: 'Critical Care', path: '/icu', icon: HeartPulse, show: true },
+    { label: 'Operation Theatre', path: '/ot', icon: Scissors, show: true },
+    { label: 'Labour / OBG', path: '/obg', icon: Baby, show: true },
+    { label: 'Lab (LIS)', path: '/lis', icon: FlaskConical, show: true },
+    { label: 'Radiology & Echo', path: '/ris', icon: ScanLine, show: true },
+    { label: 'Blood Bank', path: '/bloodbank', icon: Droplets, show: true },
+    { label: 'Pharmacy', path: '/pharmacy', icon: Pill, show: true },
+    { label: 'Support Suite', path: '/support', icon: Wrench, show: true },
     { label: 'Register ER Patient', path: '/add-patient', icon: PlusCircle, show: true },
     { label: 'ER Bed Map', path: '/beds', icon: Grid, show: true },
     { label: t('handover'), path: '/handover', icon: Send, show: true },

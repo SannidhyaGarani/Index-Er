@@ -57,6 +57,19 @@ service cloud.firestore {
       return activeUser() && (role() == 'superAdmin' || deptId() == dept);
     }
 
+    function isPharmacyUser() {
+      return activeUser() && role() != 'superAdmin' && deptId() == 'dept-pharmacy';
+    }
+
+    function isLabUser() {
+      return activeUser() && role() != 'superAdmin' && deptId() == 'dept-lab';
+    }
+
+    function canReadClinicalChart(dept, granted) {
+      return isSuperAdmin()
+        || (activeUser() && !isPharmacyUser() && (deptId() == dept || (granted is list && deptId() in granted)));
+    }
+
     // Chain-of-control helper matching api/_lib/permissions.ts
     function canProvisionRole(actorRole, actorDept, targetRole, targetDept) {
       return (actorRole == 'superAdmin')
@@ -196,8 +209,9 @@ service cloud.firestore {
       }
 
       match /notes/{noteId} {
-        allow read: if sameDept(get(/databases/$(database)/documents/patients/$(patientId)).data.departmentId);
+        allow read: if sameDept(get(/databases/$(database)/documents/patients/$(patientId)).data.departmentId) && !isPharmacyUser();
         allow create: if sameDept(get(/databases/$(database)/documents/patients/$(patientId)).data.departmentId)
+          && !isPharmacyUser()
           && get(/databases/$(database)/documents/patients/$(patientId)).data.isClosed == false
           && request.resource.data.createdBy == request.auth.uid;
         allow update, delete: if false;
@@ -328,6 +342,166 @@ service cloud.firestore {
       allow read: if isSuperAdmin() || sameDept(resource.data.departmentId);
       allow write: if false;
     }
+
+    // ---- 8. Clinical Modules (OPD, IPD, ICU, OT, OBG, LIS, RIS, Blood Bank, Pharmacy, Support) ----
+    // Public privacy-safe waiting-room TV queue (tokens only, zero PHI)
+    match /publicOpdQueue/{deptId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /opdSchedules/{docUid} {
+      allow read: if activeUser();
+      allow write: if false;
+    }
+
+    match /opdAppointments/{apptId} {
+      allow read: if isSuperAdmin() || (activeUser() && !isPharmacyUser() && !isLabUser() && resource.data.departmentId == deptId());
+      allow write: if false;
+    }
+
+    match /opdRxTemplates/{tplId} {
+      allow read: if activeUser() && !isPharmacyUser() && !isLabUser();
+      allow write: if false;
+    }
+
+    // Append-only signed clinical documents & addenda subcollections
+    match /opdConsults/{consultId} {
+      allow read: if isSuperAdmin() || (activeUser() && !isPharmacyUser() && !isLabUser() && resource.data.departmentId == deptId());
+      allow write: if false;
+
+      match /addenda/{addId} {
+        allow read: if isSuperAdmin() || (activeUser() && !isPharmacyUser() && !isLabUser());
+        allow create: if activeUser() && !isPharmacyUser() && !isLabUser() && request.resource.data.createdBy == request.auth.uid;
+        allow update, delete: if false;
+      }
+    }
+
+    // Ward A vs Ward B isolation: only home dept or grantedDepts (transfer/consult) may read
+    match /ipdAdmissions/{admissionId} {
+      allow read: if canReadClinicalChart(resource.data.departmentId, resource.data.grantedDepts);
+      allow write: if false;
+
+      match /nursingLogs/{logId} {
+        allow read: if canReadClinicalChart(
+          get(/databases/$(database)/documents/ipdAdmissions/$(admissionId)).data.departmentId,
+          get(/databases/$(database)/documents/ipdAdmissions/$(admissionId)).data.grantedDepts
+        );
+        allow write: if false;
+      }
+
+      match /consults/{consultId} {
+        allow read: if canReadClinicalChart(
+          get(/databases/$(database)/documents/ipdAdmissions/$(admissionId)).data.departmentId,
+          get(/databases/$(database)/documents/ipdAdmissions/$(admissionId)).data.grantedDepts
+        );
+        allow write: if false;
+      }
+    }
+
+    match /ipdRounds/{roundId} {
+      allow read: if isSuperAdmin() || (activeUser() && !isPharmacyUser() && !isLabUser() && (resource.data.departmentId == deptId() || (resource.data.grantedDepts is list && deptId() in resource.data.grantedDepts)));
+      allow write: if false;
+
+      match /addenda/{addId} {
+        allow read: if isSuperAdmin() || (activeUser() && !isPharmacyUser() && !isLabUser());
+        allow create: if activeUser() && !isPharmacyUser() && !isLabUser() && request.resource.data.createdBy == request.auth.uid;
+        allow update, delete: if false;
+      }
+    }
+
+    match /dischargeSummaries/{summaryId} {
+      allow read: if isSuperAdmin() || (activeUser() && !isPharmacyUser() && !isLabUser() && resource.data.departmentId == deptId());
+      allow write: if false;
+
+      match /addenda/{addId} {
+        allow read: if isSuperAdmin() || (activeUser() && !isPharmacyUser() && !isLabUser());
+        allow create: if activeUser() && !isPharmacyUser() && !isLabUser() && request.resource.data.createdBy == request.auth.uid;
+        allow update, delete: if false;
+      }
+    }
+
+    match /icuEntries/{entryId} {
+      allow read: if isSuperAdmin() || (activeUser() && !isPharmacyUser() && !isLabUser());
+      allow write: if false;
+    }
+
+    match /otCases/{caseId} {
+      allow read: if isSuperAdmin() || (activeUser() && !isPharmacyUser() && !isLabUser());
+      allow write: if false;
+    }
+
+    match /operationNotes/{noteId} {
+      allow read: if isSuperAdmin() || (activeUser() && !isPharmacyUser() && !isLabUser());
+      allow write: if false;
+
+      match /addenda/{addId} {
+        allow read: if isSuperAdmin() || (activeUser() && !isPharmacyUser() && !isLabUser());
+        allow create: if activeUser() && !isPharmacyUser() && !isLabUser() && request.resource.data.createdBy == request.auth.uid;
+        allow update, delete: if false;
+      }
+    }
+
+    match /obgAntenatal/{ancId} {
+      allow read: if isSuperAdmin() || (activeUser() && !isPharmacyUser() && !isLabUser());
+      allow write: if false;
+      match /partograph/{ptId} {
+        allow read: if isSuperAdmin() || (activeUser() && !isPharmacyUser() && !isLabUser());
+        allow write: if false;
+      }
+    }
+    match /obgDeliveries/{id} { allow read: if isSuperAdmin() || (activeUser() && !isPharmacyUser() && !isLabUser()); allow write: if false; }
+    match /obgNewborns/{id} { allow read: if isSuperAdmin() || (activeUser() && !isPharmacyUser() && !isLabUser()); allow write: if false; }
+
+    // LIS: lab staff read lab orders & results (not pharmacy or clinical notes)
+    match /labOrders/{orderId} {
+      allow read: if isSuperAdmin() || isLabUser() || (activeUser() && !isPharmacyUser());
+      allow write: if false;
+    }
+    match /labResults/{resultId} {
+      allow read: if isSuperAdmin() || isLabUser() || (activeUser() && !isPharmacyUser());
+      allow write: if false;
+      match /addenda/{addId} {
+        allow read: if isSuperAdmin() || isLabUser() || (activeUser() && !isPharmacyUser());
+        allow create: if (isSuperAdmin() || isLabUser()) && request.resource.data.createdBy == request.auth.uid;
+        allow update, delete: if false;
+      }
+    }
+
+    // RIS & Cardiac
+    match /risOrders/{orderId} {
+      allow read: if isSuperAdmin() || (activeUser() && !isPharmacyUser());
+      allow write: if false;
+    }
+    match /radiologyReports/{reportId} {
+      allow read: if isSuperAdmin() || (activeUser() && !isPharmacyUser());
+      allow write: if false;
+      match /addenda/{addId} {
+        allow read: if isSuperAdmin() || (activeUser() && !isPharmacyUser());
+        allow create: if activeUser() && !isPharmacyUser() && request.resource.data.createdBy == request.auth.uid;
+        allow update, delete: if false;
+      }
+    }
+
+    // Blood Bank
+    match /bloodDonors/{id} { allow read: if isSuperAdmin() || (activeUser() && !isPharmacyUser() && !isLabUser()); allow write: if false; }
+    match /bloodUnits/{id} { allow read: if isSuperAdmin() || (activeUser() && !isPharmacyUser()); allow write: if false; }
+    match /bloodReactions/{id} { allow read: if isSuperAdmin() || (activeUser() && !isPharmacyUser()); allow write: if false; }
+
+    // Pharmacy: strictly pharmacy role or superAdmin (append-only stock ledger)
+    match /pharmacyStock/{id} { allow read: if isSuperAdmin() || isPharmacyUser(); allow write: if false; }
+    match /pharmacyDispenses/{id} { allow read: if isSuperAdmin() || isPharmacyUser(); allow write: if false; }
+    match /pharmacyControlledLog/{id} { allow read: if isSuperAdmin() || isPharmacyUser(); allow write: if false; }
+    match /pharmacyLedger/{id} { allow read: if isSuperAdmin() || isPharmacyUser(); allow write: if false; }
+
+    // Clinical Support & Billing Charges
+    match /dietOrders/{id} { allow read: if activeUser() && !isPharmacyUser(); allow write: if false; }
+    match /cssdCycles/{id} { allow read: if activeUser() && !isPharmacyUser(); allow write: if false; }
+    match /mortuaryRegister/{id} { allow read: if activeUser() && !isPharmacyUser(); allow write: if false; }
+    match /ambulanceTrips/{id} { allow read: if activeUser(); allow write: if false; }
+    match /therapySessions/{id} { allow read: if activeUser() && !isPharmacyUser(); allow write: if false; }
+    match /haiSurveillance/{id} { allow read: if activeUser() && !isPharmacyUser(); allow write: if false; }
+    match /billingCharges/{id} { allow read: if isSuperAdmin() || (activeUser() && role() in ['hod', 'consultant']); allow write: if false; }
 
     // ---- Default Deny ----
     match /{document=**} {

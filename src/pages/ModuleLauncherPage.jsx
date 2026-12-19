@@ -15,7 +15,17 @@ import {
   FileCheck,
   BellRing,
   Settings,
-  ArrowRight
+  ArrowRight,
+  CalendarClock,
+  ClipboardList,
+  HeartPulse,
+  Scissors,
+  Baby,
+  FlaskConical,
+  ScanLine,
+  Droplets,
+  Pill,
+  Wrench
 } from 'lucide-react';
 
 export const ModuleLauncherPage = () => {
@@ -27,6 +37,16 @@ export const ModuleLauncherPage = () => {
     { area: 'Clinical Care', label: 'ER Patients', desc: 'Active trauma & triage queue', path: '/patients', icon: Stethoscope, show: true, color: 'text-medical-600 bg-medical-50 dark:bg-medical-950/40' },
     { area: 'Clinical Care', label: 'Register ER Patient', desc: '4-step emergency intake & MLC', path: '/add-patient', icon: PlusCircle, show: true, color: 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40' },
     { area: 'Clinical Care', label: 'Shift Handover', desc: 'ER shift summary & WhatsApp roster', path: '/handover', icon: Send, show: true, color: 'text-teal-600 bg-teal-50 dark:bg-teal-950/40' },
+    { area: 'Clinical Care', label: 'OPD & Token Queue', desc: 'Doctor schedules, TV board, e-Rx & CDS', path: '/opd', icon: CalendarClock, show: true, color: 'text-sky-600 bg-sky-50 dark:bg-sky-950/40' },
+    { area: 'Clinical Care', label: 'IPD Wards & MAR', desc: 'Admissions, SOAP, MAR, I&O, SBAR & discharge', path: '/ipd', icon: ClipboardList, show: true, color: 'text-blue-600 bg-blue-50 dark:bg-blue-950/40' },
+    { area: 'Clinical Care', label: 'Critical Care (ICU)', desc: 'Ventilator, pumps, SOFA/APACHE/GCS & bundles', path: '/icu', icon: HeartPulse, show: true, color: 'text-rose-600 bg-rose-50 dark:bg-rose-950/40' },
+    { area: 'Clinical Care', label: 'Operation Theatre', desc: 'Booking conflicts, WHO checklist & implants', path: '/ot', icon: Scissors, show: true, color: 'text-indigo-600 bg-indigo-50 dark:bg-indigo-950/40' },
+    { area: 'Clinical Care', label: 'Labour Room / OBG', desc: 'ANC, WHO partograph, delivery & birth data', path: '/obg', icon: Baby, show: true, color: 'text-pink-600 bg-pink-50 dark:bg-pink-950/40' },
+    { area: 'Diagnostics & Support', label: 'Laboratory (LIS)', desc: 'Barcodes, LOINC, pathologist verify & micro', path: '/lis', icon: FlaskConical, show: true, color: 'text-teal-600 bg-teal-50 dark:bg-teal-950/40' },
+    { area: 'Diagnostics & Support', label: 'Radiology & Cardiac', desc: 'CT/MRI/USG/X-Ray/Echo/TMT, PACS & reports', path: '/ris', icon: ScanLine, show: true, color: 'text-cyan-600 bg-cyan-50 dark:bg-cyan-950/40' },
+    { area: 'Diagnostics & Support', label: 'Blood Bank', desc: 'Donors, TTI screen, cross-match & reactions', path: '/bloodbank', icon: Droplets, show: true, color: 'text-red-600 bg-red-50 dark:bg-red-950/40' },
+    { area: 'Diagnostics & Support', label: 'Hospital Pharmacy', desc: 'GRN, FEFO batches, Sch H1/narcotic & GST PDF', path: '/pharmacy', icon: Pill, show: true, color: 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40' },
+    { area: 'Diagnostics & Support', label: 'Clinical Support Suite', desc: 'Dietary, CSSD, mortuary, fleet, dialysis & HAI', path: '/support', icon: Wrench, show: true, color: 'text-amber-600 bg-amber-50 dark:bg-amber-950/40' },
     { area: 'Hospital Core', label: 'Patient Master (UHID)', desc: 'Single IDX-YYMM-NNNNNN ID & merge tool', path: '/patient-master', icon: Users, show: hasPermission('patient.chart.view') || true, color: 'text-indigo-600 bg-indigo-50 dark:bg-indigo-950/40' },
     { area: 'Hospital Core', label: '1,500-Bed Census & ADT', desc: 'Ward occupancy, transfers & history', path: '/census', icon: BedDouble, show: true, color: 'text-blue-600 bg-blue-50 dark:bg-blue-950/40' },
     { area: 'Hospital Core', label: 'ER Bed Map', desc: 'Resus, Red, Yellow & Observation grid', path: '/beds', icon: Grid, show: true, color: 'text-cyan-600 bg-cyan-50 dark:bg-cyan-950/40' },

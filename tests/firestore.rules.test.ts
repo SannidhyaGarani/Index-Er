@@ -72,6 +72,10 @@ describe('IndexHMS Firestore Security Rules (5 Roles x Dept x Collections)', () 
       await setDoc(doc(db, 'users', 'pg-er-1'), { uid: 'pg-er-1', role: 'pg', departmentId: 'dept-er', active: true });
       await setDoc(doc(db, 'users', 'staff-er-1'), { uid: 'staff-er-1', role: 'staff', departmentId: 'dept-er', active: true });
       await setDoc(doc(db, 'users', 'disabled-1'), { uid: 'disabled-1', role: 'staff', departmentId: 'dept-er', active: false });
+      await setDoc(doc(db, 'users', 'pharm-1'), { uid: 'pharm-1', role: 'staff', departmentId: 'dept-pharmacy', active: true });
+      await setDoc(doc(db, 'users', 'lab-1'), { uid: 'lab-1', role: 'staff', departmentId: 'dept-lab', active: true });
+      await setDoc(doc(db, 'users', 'nurse-med-a'), { uid: 'nurse-med-a', role: 'staff', departmentId: 'dept-med', active: true });
+      await setDoc(doc(db, 'users', 'nurse-surg-b'), { uid: 'nurse-surg-b', role: 'staff', departmentId: 'dept-surg', active: true });
 
       await setDoc(doc(db, 'departments', 'dept-er'), { id: 'dept-er', name: 'ER', code: 'ER', active: true });
       await setDoc(doc(db, 'departments', 'dept-ortho'), { id: 'dept-ortho', name: 'Ortho', code: 'ORTHO', active: true });
@@ -90,6 +94,16 @@ describe('IndexHMS Firestore Security Rules (5 Roles x Dept x Collections)', () 
       await setDoc(doc(db, 'mergeLogs', 'm-1'), { primaryUhid: 'IDX-2612-000001', duplicateUhid: 'IDX-2612-000009' });
       await setDoc(doc(db, 'patients/p-er-1/attachments', 'att-1'), { departmentId: 'dept-er', status: 'active', uploadedBy: { uid: 'staff-er-1' } });
       await setDoc(doc(db, 'patients/p-er-1/attachments', 'att-del'), { departmentId: 'dept-er', status: 'deleted', uploadedBy: { uid: 'staff-er-1' } });
+
+      // Clinical module fixtures
+      await setDoc(doc(db, 'publicOpdQueue', 'dept-med'), { departmentId: 'dept-med', nowServing: [{ token: 'MED-001', room: 'OPD-1' }], waiting: [] });
+      await setDoc(doc(db, 'opdConsults', 'c-1'), { departmentId: 'dept-med', uhid: 'IDX-2612-000001', rxItems: [{ name: 'Paracetamol' }] });
+      await setDoc(doc(db, 'ipdAdmissions', 'adm-med-1'), { departmentId: 'dept-med', grantedDepts: ['dept-med'], uhid: 'IDX-2612-000001' });
+      await setDoc(doc(db, 'ipdAdmissions', 'adm-surg-1'), { departmentId: 'dept-surg', grantedDepts: ['dept-surg'], uhid: 'IDX-2612-000002' });
+      await setDoc(doc(db, 'ipdAdmissions', 'adm-surg-consult'), { departmentId: 'dept-surg', grantedDepts: ['dept-surg', 'dept-med'], uhid: 'IDX-2612-000003' });
+      await setDoc(doc(db, 'ipdRounds', 'rnd-1'), { departmentId: 'dept-med', grantedDepts: ['dept-med'], soap: { assessment: 'Improving' } });
+      await setDoc(doc(db, 'pharmacyDispenses', 'ph-d-1'), { departmentId: 'dept-pharmacy', orderId: 'rx-1', qty: 10 });
+      await setDoc(doc(db, 'labOrders', 'lab-1'), { departmentId: 'dept-med', testCode: 'LOINC-718-7', status: 'ordered' });
     });
   });
 
@@ -186,5 +200,38 @@ describe('IndexHMS Firestore Security Rules (5 Roles x Dept x Collections)', () 
     await assertFails(deleteDoc(vRef));
     await assertFails(getDoc(doc(staffEr, 'patients/p-er-1/attachments', 'att-del')));
     await assertSucceeds(getDoc(doc(hodEr, 'patients/p-er-1/attachments', 'att-del')));
+  });
+
+  it('Pharmacy cannot read clinical notes/consults/rounds and can read only pharmacy collections', async () => {
+    const pharm = ctxFor('pharm-1', 'staff', 'dept-pharmacy');
+    await assertSucceeds(getDoc(doc(pharm, 'pharmacyDispenses', 'ph-d-1')));
+    await assertFails(getDoc(doc(pharm, 'opdConsults', 'c-1')));
+    await assertFails(getDoc(doc(pharm, 'ipdRounds', 'rnd-1')));
+    await assertFails(getDoc(doc(pharm, 'ipdAdmissions', 'adm-med-1')));
+  });
+
+  it('Lab cannot read prescriptions/consults or pharmacy dispenses beyond lab orders', async () => {
+    const lab = ctxFor('lab-1', 'staff', 'dept-lab');
+    await assertSucceeds(getDoc(doc(lab, 'labOrders', 'lab-1')));
+    await assertFails(getDoc(doc(lab, 'opdConsults', 'c-1')));
+    await assertFails(getDoc(doc(lab, 'pharmacyDispenses', 'ph-d-1')));
+  });
+
+  it('Nurse from Ward A cannot open Ward B chart without transfer/consult grant', async () => {
+    const nurseMed = ctxFor('nurse-med-a', 'staff', 'dept-med');
+    await assertSucceeds(getDoc(doc(nurseMed, 'ipdAdmissions', 'adm-med-1')));
+    await assertFails(getDoc(doc(nurseMed, 'ipdAdmissions', 'adm-surg-1')));
+    await assertSucceeds(getDoc(doc(nurseMed, 'ipdAdmissions', 'adm-surg-consult')));
+  });
+
+  it('Signed note is immutable while append-only addendum succeeds; public TV queue is read-only', async () => {
+    const nurseMed = ctxFor('nurse-med-a', 'staff', 'dept-med');
+    await assertFails(updateDoc(doc(nurseMed, 'ipdRounds', 'rnd-1'), { soap: { assessment: 'TAMPERED' } }));
+    await assertFails(deleteDoc(doc(nurseMed, 'ipdRounds', 'rnd-1')));
+    await assertSucceeds(setDoc(doc(collection(nurseMed, 'ipdRounds/rnd-1/addenda')), { text: 'Addendum note', reason: 'Clarification', createdBy: 'nurse-med-a' }));
+
+    const anon = testEnv.unauthenticatedContext().firestore();
+    await assertSucceeds(getDoc(doc(anon, 'publicOpdQueue', 'dept-med')));
+    await assertFails(setDoc(doc(anon, 'publicOpdQueue', 'dept-med'), { hacked: true }));
   });
 });

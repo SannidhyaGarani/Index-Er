@@ -19,7 +19,17 @@ import {
   Settings,
   LogOut,
   User,
-  Stethoscope
+  Stethoscope,
+  CalendarClock,
+  ClipboardList,
+  HeartPulse,
+  Scissors,
+  Baby,
+  FlaskConical,
+  ScanLine,
+  Droplets,
+  Pill,
+  Wrench
 } from 'lucide-react';
 
 export const Sidebar = () => {
@@ -52,6 +62,26 @@ export const Sidebar = () => {
         { to: '/add-patient', label: t('addPatient'), icon: PlusCircle, show: true },
         { to: '/beds', label: 'ER Bed Map', icon: Grid, show: true },
         { to: '/handover', label: t('handover'), icon: Send, show: true }
+      ]
+    },
+    {
+      label: 'Clinical Modules',
+      items: [
+        { to: '/opd', label: 'OPD & Token Queue', icon: CalendarClock, show: true },
+        { to: '/ipd', label: 'IPD Wards & MAR', icon: ClipboardList, show: true },
+        { to: '/icu', label: 'Critical Care (ICU)', icon: HeartPulse, show: true },
+        { to: '/ot', label: 'Operation Theatre', icon: Scissors, show: true },
+        { to: '/obg', label: 'Labour Room / OBG', icon: Baby, show: true }
+      ]
+    },
+    {
+      label: 'Diagnostics & Support',
+      items: [
+        { to: '/lis', label: 'Laboratory (LIS)', icon: FlaskConical, show: true },
+        { to: '/ris', label: 'Radiology & Cardiac', icon: ScanLine, show: true },
+        { to: '/bloodbank', label: 'Blood Bank', icon: Droplets, show: true },
+        { to: '/pharmacy', label: 'Pharmacy', icon: Pill, show: true },
+        { to: '/support', label: 'Support Suite', icon: Wrench, show: true }
       ]
     },
     {

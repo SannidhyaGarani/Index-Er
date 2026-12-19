@@ -24,3 +24,9 @@ Each index in `firestore.indexes.json` exists to support bounded, cursor-paginat
 | `attachments` | `status`, `uploadedAt DESC` | Patient reports gallery (active vs deleted for HOD). |
 | `orders` (group) | `status`, `createdAt ASC` | Pending lab/radiology SLA alert sweep. |
 | `medications` (group) | `status`, `createdAt ASC` | Due/overdue medication alert sweep. |
+| `opdAppointments` | `departmentId`, `date ASC` | Daily OPD queue & waiting-room TV board refresh. |
+| `ipdAdmissions` | `departmentId`, `status ASC` | Active inpatient census per ward/department. |
+| `ipdRounds` | `admissionId`, `createdAt DESC` | Reverse-chronological SOAP progress rounds per admission. |
+| `otCases` | `theatre`, `date ASC` | OT booking conflict checks per theatre and day. |
+| `labOrders` | `departmentId`, `status ASC` | LIS sample collection/verification worklist & TAT board. |
+| `risOrders` | `modality`, `date ASC` | Modality scheduling conflict checks (CT/MRI/USG/Echo/TMT). |
