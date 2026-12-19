@@ -1,0 +1,30 @@
+{
+  "Role": "arn:aws:iam::ACCOUNT_ID:role/indexhms-s3-crr-role",
+  "Rules": [
+    {
+      "ID": "IndexHmsIndiaCrrToHyderabad",
+      "Status": "Enabled",
+      "Priority": 1,
+      "Filter": { "Prefix": "" },
+      "SourceSelectionCriteria": {
+        "SseKmsEncryptedObjects": { "Status": "Enabled" }
+      },
+      "Destination": {
+        "Bucket": "arn:aws:s3:::indexhms-prod-dr-ap-south-2",
+        "StorageClass": "STANDARD_IA",
+        "EncryptionConfiguration": {
+          "ReplicaKmsKeyID": "arn:aws:kms:ap-south-2:ACCOUNT_ID:key/REPLICA_KMS_KEY_ID"
+        },
+        "ReplicationTime": {
+          "Status": "Enabled",
+          "Time": { "Minutes": 15 }
+        },
+        "Metrics": {
+          "Status": "Enabled",
+          "EventThreshold": { "Minutes": 15 }
+        }
+      },
+      "DeleteMarkerReplication": { "Status": "Disabled" }
+    }
+  ]
+}

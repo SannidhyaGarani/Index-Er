@@ -1,0 +1,7 @@
+{
+  "projects": {
+    "dev": "index-hms-dev",
+    "staging": "index-hms-staging",
+    "prod": "index-hms-prod"
+  }
+}
