@@ -319,7 +319,31 @@ export const addPatientTransaction = async (
       type: input.triageCategory === 'Red' ? 'critical' : 'arrival',
       actorUid: actor.uid,
       createdAt: serverTimestamp()
-    })
+    }),
+    setDoc(doc(db, 'encounters', `enc-er-${patientRef.id}`), {
+      id: `enc-er-${patientRef.id}`,
+      uhid: input.uhid || patientRef.id,
+      type: 'ER',
+      departmentId,
+      doctorUid: patientPayload.assignedPgUid,
+      doctorName: patientPayload.assignedPgName,
+      patientName: patientPayload.demographics.name,
+      patientAge: patientPayload.demographics.age,
+      patientGender: patientPayload.demographics.sex,
+      chiefComplaint: patientPayload.clinical.chiefComplaint,
+      triage: patientPayload.triage,
+      status: patientPayload.status,
+      bedId: patientPayload.bedId,
+      bedLabel: patientPayload.bed,
+      legacyPatientId: patientRef.id,
+      erNumber,
+      isClosed: false,
+      startAt: patientPayload.arrival.dateTime,
+      endAt: null,
+      createdBy: actor.uid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp()
+    }).catch((err) => console.warn('Encounter mirror write deferred:', err))
   ]);
 
   // Upload attachments via private S3 /api/rpc after patient doc exists (non-fatal if S3 not ready)
@@ -642,6 +666,8 @@ export function normalizePatientDoc(id: string, data: any): PatientRecord & Reco
   return {
     id,
     ...data,
+    uhid: data.uhid || null,
+    encounterId: data.encounterId || null,
     // Convenient flattened aliases for existing Tailwind components
     erNo: data.erNumber,
     name: data.demographics?.name || '',
