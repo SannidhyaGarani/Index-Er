@@ -41,6 +41,7 @@ import { FrontOfficePage } from './modules/frontoffice/FrontOfficePage';
 import { BillingPage } from './modules/billing/BillingPage';
 import { TpaPage } from './modules/tpa/TpaPage';
 import { AccountsPage } from './modules/accounts/AccountsPage';
+import { CrmPage } from './modules/crm/CrmPage';
 
 const ProtectedRoute = ({ children, requiredPermission = null }) => {
   const { isAuthenticated, loading, can } = useAuth();
@@ -116,6 +117,7 @@ export default function App() {
                   <Route path="billing" element={<BillingPage />} />
                   <Route path="tpa" element={<TpaPage />} />
                   <Route path="accounts" element={<AccountsPage />} />
+                  <Route path="crm" element={<CrmPage />} />
                   <Route
                     path="departments"
                     element={
