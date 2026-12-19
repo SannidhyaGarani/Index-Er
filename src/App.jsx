@@ -22,6 +22,10 @@ import { ReportsPage } from './pages/ReportsPage';
 import { AlertSettingsPage } from './pages/AlertSettingsPage';
 import { AuditLogPage } from './pages/AuditLogPage';
 import { ProfileSettingsPage } from './pages/ProfileSettingsPage';
+import { ModuleLauncherPage } from './pages/ModuleLauncherPage';
+import { PatientMasterPage } from './pages/PatientMasterPage';
+import { CensusBoardPage } from './pages/CensusBoardPage';
+import { DepartmentsPage } from './pages/DepartmentsPage';
 
 const ProtectedRoute = ({ children, requiredPermission = null }) => {
   const { isAuthenticated, loading, can } = useAuth();
@@ -78,6 +82,17 @@ export default function App() {
                   }
                 >
                   <Route index element={<HODDashboard />} />
+                  <Route path="modules" element={<ModuleLauncherPage />} />
+                  <Route path="patient-master" element={<PatientMasterPage />} />
+                  <Route path="census" element={<CensusBoardPage />} />
+                  <Route
+                    path="departments"
+                    element={
+                      <ProtectedRoute requiredPermission="MANAGE_DEPARTMENTS">
+                        <DepartmentsPage />
+                      </ProtectedRoute>
+                    }
+                  />
                   <Route path="patients" element={<PatientListPage />} />
                   <Route path="patients/:id" element={<PatientDetailPage />} />
                   <Route path="add-patient" element={<AddPatientPage />} />

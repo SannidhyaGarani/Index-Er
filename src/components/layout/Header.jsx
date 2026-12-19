@@ -6,8 +6,10 @@ import { useHospital } from '../../context/HospitalContext';
 import { useNotifications } from '../../hooks/useNotifications';
 import { useOnlineStatus } from '../../hooks/useOnlineStatus';
 import { updateOwnPreferences } from '../../services/userService';
-import { Bell, Moon, Sun, Globe, Shield, WifiOff, RefreshCw, Check } from 'lucide-react';
+import { Bell, Moon, Sun, Globe, Shield, WifiOff, RefreshCw, Check, Search } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
+import { CommandPalette } from '../common/CommandPalette';
+import { ROLE_LABELS } from '../../data/hmsCatalogue';
 
 export const Header = () => {
   const { currentUser } = useAuth();
@@ -23,10 +25,22 @@ export const Header = () => {
 
   const [currentTime, setCurrentTime] = useState(new Date());
   const [showNotifications, setShowNotifications] = useState(false);
+  const [isPaletteOpen, setIsPaletteOpen] = useState(false);
 
   useEffect(() => {
     const timer = setInterval(() => setCurrentTime(new Date()), 1000);
     return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setIsPaletteOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
   }, []);
 
   const formatTime = (date) =>
@@ -71,7 +85,7 @@ export const Header = () => {
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
                 <span className="font-extrabold text-sm sm:text-base tracking-tight text-slate-900 dark:text-white truncate">
-                  Index<span className="text-red-600 dark:text-red-400">ER</span>
+                  Index<span className="text-medical-600 dark:text-medical-400">HMS</span>
                 </span>
                 {!isOnline ? (
                   <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded-full text-[9px] sm:text-[10px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
@@ -108,8 +122,18 @@ export const Header = () => {
           </div>
         </div>
 
-        {/* Right: Role Pill, Language, Theme, Notifications */}
+        {/* Right: Global Search, Role Pill, Language, Theme, Notifications */}
         <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setIsPaletteOpen(true)}
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 text-xs font-semibold min-h-[36px] hover:border-medical-400"
+            title="Global Patient Search (Ctrl+K)"
+          >
+            <Search className="w-3.5 h-3.5 text-medical-600" />
+            <span className="hidden md:inline">Search UHID / Ctrl+K</span>
+          </button>
+
           <Link
             to="/settings"
             className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-xl text-[11px] sm:text-xs font-semibold bg-medical-50 dark:bg-medical-950/60 text-medical-700 dark:text-medical-300 border border-medical-200 dark:border-medical-800 min-h-[36px]"
@@ -117,11 +141,7 @@ export const Header = () => {
           >
             <Shield className="w-3.5 h-3.5 text-medical-600 dark:text-medical-400 shrink-0" />
             <span className="max-w-[85px] sm:max-w-none truncate font-bold">
-              {currentUser?.role === 'superAdmin'
-                ? 'Super Admin'
-                : currentUser?.role === 'hod'
-                ? 'HOD ER'
-                : currentUser?.designation || 'Staff'}
+              {ROLE_LABELS[currentUser?.role] || currentUser?.designation || 'Staff'}
             </span>
           </Link>
 
@@ -228,6 +248,7 @@ export const Header = () => {
           </div>
         </div>
       </div>
+      <CommandPalette isOpen={isPaletteOpen} onClose={() => setIsPaletteOpen(false)} />
     </header>
   );
 };

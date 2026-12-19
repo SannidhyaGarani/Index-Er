@@ -2,11 +2,15 @@ import React from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { useLanguage } from '../../context/LanguageContext';
 import { useAuth } from '../../hooks/useAuth';
+import { ROLE_LABELS } from '../../data/hmsCatalogue';
 import {
   LayoutDashboard,
+  LayoutGrid,
   Users,
   PlusCircle,
   Grid,
+  BedDouble,
+  Building2,
   UserCheck,
   Send,
   FileText,
@@ -14,7 +18,8 @@ import {
   FileCheck,
   Settings,
   LogOut,
-  User
+  User,
+  Stethoscope
 } from 'lucide-react';
 
 export const Sidebar = () => {
@@ -25,125 +30,111 @@ export const Sidebar = () => {
   const isSuperAdmin = currentUser?.role === roles.SUPER_ADMIN;
 
   const linkClass = ({ isActive }) =>
-    `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-all duration-150 min-h-[44px] ${
+    `flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold transition-all duration-150 min-h-[40px] ${
       isActive
-        ? 'bg-medical-600 text-white shadow-md shadow-medical-600/20'
+        ? 'bg-medical-600 text-white shadow-sm shadow-medical-600/20'
         : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-white'
     }`;
 
+  const sections = [
+    {
+      label: 'Platform',
+      items: [
+        { to: '/', label: isSuperAdmin ? 'Control Centre' : t('dashboard'), icon: LayoutDashboard, show: true, end: true },
+        { to: '/modules', label: 'Module Launcher', icon: LayoutGrid, show: true },
+        { to: '/patient-master', label: 'Patient Master (UHID)', icon: Users, show: true }
+      ]
+    },
+    {
+      label: 'Emergency (ER)',
+      items: [
+        { to: '/patients', label: t('patients'), icon: Stethoscope, show: true },
+        { to: '/add-patient', label: t('addPatient'), icon: PlusCircle, show: true },
+        { to: '/beds', label: 'ER Bed Map', icon: Grid, show: true },
+        { to: '/handover', label: t('handover'), icon: Send, show: true }
+      ]
+    },
+    {
+      label: 'Operations & ADT',
+      items: [
+        { to: '/census', label: '1,500-Bed Census', icon: BedDouble, show: true },
+        { to: '/reports', label: t('reports'), icon: FileText, show: can('ER_REPORTS') }
+      ]
+    },
+    {
+      label: 'Administration',
+      items: [
+        { to: '/departments', label: 'Departments & Modules', icon: Building2, show: can('MANAGE_DEPARTMENTS') },
+        { to: '/staff', label: t('staff'), icon: UserCheck, show: can('MANAGE_STAFF') },
+        { to: '/alerts', label: t('alerts'), icon: BellRing, show: can('WHATSAPP_SETTINGS') },
+        { to: '/audit', label: t('auditLog'), icon: FileCheck, show: can('VIEW_AUDIT_LOGS') },
+        { to: '/settings', label: t('settings'), icon: Settings, show: true }
+      ]
+    }
+  ];
+
   return (
     <aside className="hidden lg:flex flex-col w-64 border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 h-screen sticky top-0 shrink-0 select-none">
-      {/* Brand Header */}
       <div className="p-4 border-b border-slate-200 dark:border-slate-800">
         <div className="flex items-center gap-3">
-          <div className="w-11 h-11 rounded-2xl bg-white p-1 border border-slate-200 dark:border-slate-700 shadow-md flex items-center justify-center shrink-0 overflow-hidden">
+          <div className="w-10 h-10 rounded-2xl bg-white p-1 border border-slate-200 dark:border-slate-700 shadow-sm flex items-center justify-center shrink-0 overflow-hidden">
             <img src="/hospital-logo.jpg" alt="Index Superspeciality Hospital Logo" className="w-full h-full object-contain" />
           </div>
           <div>
             <h1 className="font-extrabold text-base tracking-tight text-slate-900 dark:text-white leading-none">
-              Index<span className="text-red-600 dark:text-red-400">ER</span>
+              Index<span className="text-medical-600 dark:text-medical-400">HMS</span>
             </h1>
-            <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 mt-1">
-              Index Hospital, Indore
+            <p className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold mt-0.5">
+              1,500-Bed Multi-Speciality
             </p>
           </div>
         </div>
       </div>
 
-      {/* Authenticated User Card */}
-      <div className="p-3 mx-3 my-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-medical-600/15 text-medical-700 dark:text-medical-300 flex items-center justify-center font-bold shrink-0">
-            <User className="w-5 h-5" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
-              {currentUser?.name}
-            </p>
-            <p className="text-[11px] font-medium text-medical-600 dark:text-medical-400 truncate">
-              {currentUser?.roleTitle}
-            </p>
-            <p className="text-[10px] text-slate-400 truncate">
-              Dept: {currentUser?.departmentId} • {currentUser?.shift || 'Shift'}
-            </p>
-          </div>
+      <div className="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800/80 bg-slate-50/70 dark:bg-slate-800/30 flex items-center gap-2.5">
+        <div className="w-8 h-8 rounded-full bg-medical-100 dark:bg-medical-900/50 text-medical-700 dark:text-medical-300 flex items-center justify-center shrink-0">
+          <User className="w-4 h-4" />
+        </div>
+        <div className="min-w-0">
+          <p className="text-xs font-bold text-slate-900 dark:text-white truncate">{currentUser?.name}</p>
+          <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+            {ROLE_LABELS[currentUser?.role] || currentUser?.role} • {currentUser?.departmentId}
+          </p>
         </div>
       </div>
 
-      {/* Navigation Links */}
-      <nav className="flex-1 px-3 py-2 space-y-1 overflow-y-auto">
-        <NavLink to="/" end className={linkClass}>
-          <LayoutDashboard className="w-5 h-5" />
-          <span>{isSuperAdmin ? 'Admin Overview' : t('dashboard')}</span>
-        </NavLink>
-
-        <NavLink to="/patients" className={linkClass}>
-          <Users className="w-5 h-5" />
-          <span>{t('patients')}</span>
-        </NavLink>
-
-        <NavLink to="/add-patient" className={linkClass}>
-          <PlusCircle className="w-5 h-5" />
-          <span>{t('addPatient')}</span>
-        </NavLink>
-
-        <NavLink to="/beds" className={linkClass}>
-          <Grid className="w-5 h-5" />
-          <span>{t('beds')}</span>
-        </NavLink>
-
-        {can('SHIFT_HANDOVER') && (
-          <NavLink to="/handover" className={linkClass}>
-            <Send className="w-5 h-5" />
-            <span>{t('handover')}</span>
-          </NavLink>
-        )}
-
-        {can('MANAGE_STAFF') && (
-          <NavLink to="/staff" className={linkClass}>
-            <UserCheck className="w-5 h-5" />
-            <span>{t('staff')}</span>
-          </NavLink>
-        )}
-
-        {can('ER_REPORTS') && (
-          <NavLink to="/reports" className={linkClass}>
-            <FileText className="w-5 h-5" />
-            <span>{t('reports')}</span>
-          </NavLink>
-        )}
-
-        {can('WHATSAPP_SETTINGS') && (
-          <NavLink to="/alerts" className={linkClass}>
-            <BellRing className="w-5 h-5" />
-            <span>{t('alerts')}</span>
-          </NavLink>
-        )}
-
-        {can('VIEW_AUDIT_LOGS') && (
-          <NavLink to="/audit" className={linkClass}>
-            <FileCheck className="w-5 h-5" />
-            <span>{t('auditLog')}</span>
-          </NavLink>
-        )}
-
-        <NavLink to="/settings" className={linkClass}>
-          <Settings className="w-5 h-5" />
-          <span>{t('settings')}</span>
-        </NavLink>
+      <nav className="flex-1 overflow-y-auto px-3 py-3 space-y-4">
+        {sections.map((section) => {
+          const visible = section.items.filter((i) => i.show);
+          if (visible.length === 0) return null;
+          return (
+            <div key={section.label} className="space-y-1">
+              <p className="px-3 text-[10px] font-bold uppercase tracking-wider text-slate-400">{section.label}</p>
+              {visible.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <NavLink key={item.to} to={item.to} end={item.end} className={linkClass}>
+                    <Icon className="w-4 h-4 shrink-0" />
+                    <span className="truncate">{item.label}</span>
+                  </NavLink>
+                );
+              })}
+            </div>
+          );
+        })}
       </nav>
 
-      {/* Bottom Logout */}
       <div className="p-3 border-t border-slate-200 dark:border-slate-800">
         <button
+          type="button"
           onClick={async () => {
-            const loginPath = await logout();
-            navigate(loginPath);
+            const target = await logout();
+            navigate(target || '/login');
           }}
-          className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors min-h-[44px]"
+          className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 min-h-[42px]"
         >
-          <LogOut className="w-5 h-5" />
-          <span>{t('logout')}</span>
+          <LogOut className="w-4 h-4" />
+          <span>Log Out</span>
         </button>
       </div>
     </aside>

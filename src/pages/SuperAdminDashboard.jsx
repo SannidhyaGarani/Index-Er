@@ -1,73 +1,119 @@
-import React, { useState } from 'react';
-import { useAuth } from '../hooks/useAuth';
+import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useHospital } from '../context/HospitalContext';
 import { useDepartments } from '../hooks/useDepartments';
 import { useStaff } from '../hooks/useStaff';
 import { useAuditLogs } from '../hooks/useAuditLogs';
+import { subscribeHospitalCensus, subscribeWardStats } from '../services/adtService';
 import { createDepartment, assignDepartmentHod } from '../services/departmentService';
 import { createUserAccount } from '../services/userService';
-import { Building2, Plus, ShieldAlert, FileText, Search, UserCog, UserPlus } from 'lucide-react';
+import { DESIGNATION_PERMISSION_TEMPLATES, ROLE_LABELS } from '../data/hmsCatalogue';
+import {
+  Building2,
+  Plus,
+  ShieldAlert,
+  FileText,
+  UserCog,
+  UserPlus,
+  BedDouble,
+  Users,
+  Activity,
+  ArrowRight,
+  AlertTriangle
+} from 'lucide-react';
 import { BottomSheet } from '../components/common/BottomSheet';
 
 export const SuperAdminDashboard = () => {
+  const navigate = useNavigate();
   const { showToast } = useHospital();
   const { departments, loading: deptsLoading } = useDepartments();
   const { staff } = useStaff(null, true);
   const { auditLogs } = useAuditLogs(null, true);
 
+  const [census, setCensus] = useState({ total: 0, occupied: 0, available: 0, cleaning: 0 });
+  const [wards, setWards] = useState([]);
   const [isAddDeptOpen, setIsAddDeptOpen] = useState(false);
   const [isAddUserOpen, setIsAddUserOpen] = useState(false);
   const [assignModalDept, setAssignModalDept] = useState(null);
   const [selectedHodUid, setSelectedHodUid] = useState('');
-  const [searchTerm, setSearchTerm] = useState('');
   const [saving, setSaving] = useState(false);
 
-  // Add HOD / Staff account form state
+  // Add User Form
   const [userName, setUserName] = useState('');
   const [userEmail, setUserEmail] = useState('');
   const [userPassword, setUserPassword] = useState('');
   const [userRole, setUserRole] = useState('hod');
+  const [userDesignation, setUserDesignation] = useState('HOD');
   const [userDeptId, setUserDeptId] = useState('dept-er');
 
-  // Add dept form state
+  // Add Dept Form
   const [deptName, setDeptName] = useState('');
   const [deptCode, setDeptCode] = useState('');
-  const [hodUid, setHodUid] = useState('');
-  const [hodName, setHodName] = useState('');
-  const [hodEmail, setHodEmail] = useState('');
+  const [deptType, setDeptType] = useState('clinical');
   const [totalBeds, setTotalBeds] = useState(30);
-  const [floor, setFloor] = useState('Ground Floor');
+  const [floor, setFloor] = useState('1st Floor');
 
-  const filteredDepts = departments.filter(
-    (d) =>
-      d.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      d.code?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (d.hodName || '').toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  useEffect(() => {
+    const u1 = subscribeHospitalCensus(setCensus);
+    const u2 = subscribeWardStats(null, true, setWards);
+    return () => {
+      u1();
+      u2();
+    };
+  }, []);
+
+  const erDept = departments.find((d) => d.id === 'dept-er');
+  const totalActiveStaff = staff.filter((s) => s.active).length;
+  const totalPlannedBeds = census.total || departments.reduce((sum, d) => sum + Number(d.bedCount || d.totalBeds || 0), 0);
+  const totalOccupied = census.occupied || departments.reduce((sum, d) => sum + Number(d.activePatients || 0), 0);
+  const criticalAlertsCount = departments.reduce((sum, d) => sum + Number(d.criticalAlerts || 0), 0);
+  const occPct = totalPlannedBeds > 0 ? Math.min(100, Math.round((totalOccupied / totalPlannedBeds) * 100)) : 0;
 
   const handleCreateDept = async (e) => {
     e.preventDefault();
-    if (!deptName.trim() || !deptCode.trim()) return;
     try {
       setSaving(true);
       await createDepartment({
         name: deptName.trim(),
         code: deptCode.trim().toUpperCase(),
-        hodUid: hodUid || undefined,
-        hodName: hodName.trim(),
-        hodEmail: hodEmail.trim(),
-        totalBeds: Number(totalBeds),
+        type: deptType,
+        bedCount: Number(totalBeds),
         floor: floor.trim()
       });
       showToast(`Department ${deptName} created`, 'success');
       setDeptName('');
       setDeptCode('');
-      setHodUid('');
-      setHodName('');
-      setHodEmail('');
       setIsAddDeptOpen(false);
     } catch (err) {
       showToast(err?.message || 'Failed to create department', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleCreateUser = async (e) => {
+    e.preventDefault();
+    try {
+      setSaving(true);
+      await createUserAccount({
+        name: userName.trim(),
+        email: userEmail.trim(),
+        password: userPassword,
+        mobile: '',
+        role: userRole,
+        designation: userDesignation,
+        departmentId: userRole === 'superAdmin' ? 'ALL' : userDeptId,
+        shift: 'Morning',
+        permissions: DESIGNATION_PERMISSION_TEMPLATES[userDesignation] || [],
+        mustChangePassword: true
+      });
+      showToast(`Created ${ROLE_LABELS[userRole] || userRole} login for ${userName}`, 'success');
+      setUserName('');
+      setUserEmail('');
+      setUserPassword('');
+      setIsAddUserOpen(false);
+    } catch (err) {
+      showToast(err?.message || 'Failed to create user', 'error');
     } finally {
       setSaving(false);
     }
@@ -79,7 +125,7 @@ export const SuperAdminDashboard = () => {
     try {
       setSaving(true);
       await assignDepartmentHod({ departmentId: assignModalDept.id, hodUid: selectedHodUid });
-      showToast(`HOD assigned to ${assignModalDept.name}`, 'success');
+      showToast(`Assigned HOD to ${assignModalDept.name}`, 'success');
       setAssignModalDept(null);
       setSelectedHodUid('');
     } catch (err) {
@@ -89,498 +135,192 @@ export const SuperAdminDashboard = () => {
     }
   };
 
-  const handleCreateUser = async (e) => {
-    e.preventDefault();
-    if (!userName.trim() || !userEmail.trim() || !userPassword) return;
-    try {
-      setSaving(true);
-      await createUserAccount({
-        name: userName.trim(),
-        email: userEmail.trim(),
-        password: userPassword,
-        mobile: '',
-        role: userRole,
-        designation: userRole === 'hod' ? 'HOD' : 'PG',
-        departmentId: userDeptId,
-        shift: 'Morning'
-      });
-      showToast(
-        `${userRole === 'hod' ? 'HOD' : 'Staff'} login created for ${userName}`,
-        'success',
-        `Login at ${userRole === 'hod' ? '/hod/login' : '/staff/login'}`
-      );
-      setUserName('');
-      setUserEmail('');
-      setUserPassword('');
-      setIsAddUserOpen(false);
-    } catch (err) {
-      showToast(err?.message || 'Failed to create user login', 'error');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const totalPatients = departments.reduce((acc, curr) => acc + (curr.activePatients || 0), 0);
-  const totalBedsCount = departments.reduce((acc, curr) => acc + (curr.totalBeds || 0), 0);
-  const totalStaffCount = staff.filter((s) => s.active).length;
-
   return (
-    <div className="space-y-6">
-      {/* Top Banner */}
-      <div className="bg-gradient-to-r from-purple-900 to-indigo-900 text-white rounded-3xl p-5 sm:p-6 shadow-xl relative overflow-hidden">
+    <div className="space-y-5 max-w-7xl mx-auto pb-14">
+      {/* Control Centre Hero */}
+      <div className="bg-gradient-to-br from-slate-900 via-purple-950 to-slate-900 text-white rounded-3xl p-5 sm:p-6 shadow-xl">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-white/20 text-white mb-2">
-              <ShieldAlert className="w-3.5 h-3.5" />
-              <span>Super Administrator Portal</span>
-            </div>
-            <h1 className="text-xl sm:text-2xl font-black tracking-tight">Institutional Command Overview</h1>
-            <p className="text-xs text-purple-200 mt-1">
-              Index Superspeciality Hospital, Indore • {departments.length} Active Specialties
-            </p>
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-purple-500/20 text-purple-200 border border-purple-400/30 mb-2">
+              <ShieldAlert className="w-3.5 h-3.5" /> IndexHMS Super Admin Control Centre
+            </span>
+            <h1 className="text-xl sm:text-2xl font-black tracking-tight">Index Superspeciality Hospital, Indore</h1>
+            <p className="text-xs text-purple-200/90 mt-1">1,500-bed multi-speciality command view • Live aggregate counters</p>
           </div>
-
-          <div className="flex items-center gap-2 flex-wrap">
-            <button
-              onClick={() => setIsAddUserOpen(true)}
-              className="flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-emerald-500 text-white font-bold text-xs shadow-md hover:bg-emerald-600 transition-colors min-h-[44px] shrink-0"
-            >
-              <UserPlus className="w-4 h-4" />
-              <span>Add HOD / Staff Login</span>
+          <div className="flex flex-wrap gap-2">
+            <button onClick={() => setIsAddUserOpen(true)} className="px-4 py-2.5 rounded-2xl bg-purple-500 hover:bg-purple-400 text-white text-xs font-bold flex items-center gap-1.5 min-h-[42px]">
+              <UserPlus className="w-4 h-4" /> Add HOD / Staff
             </button>
-
-            <button
-              onClick={() => setIsAddDeptOpen(true)}
-              className="flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-white text-purple-950 font-bold text-xs shadow-md hover:bg-purple-50 transition-colors min-h-[44px] shrink-0"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Create Department</span>
+            <button onClick={() => setIsAddDeptOpen(true)} className="px-4 py-2.5 rounded-2xl bg-white text-slate-900 hover:bg-slate-100 text-xs font-bold flex items-center gap-1.5 min-h-[42px]">
+              <Plus className="w-4 h-4" /> Create Department
             </button>
           </div>
         </div>
 
-        {/* Global Key Metrics */}
-        <div className="grid grid-cols-3 gap-3 mt-5 pt-4 border-t border-purple-800/80 text-center">
-          <div>
-            <span className="text-xs text-purple-200 block">Active Patients</span>
-            <span className="text-xl sm:text-2xl font-black">{totalPatients}</span>
-          </div>
-          <div>
-            <span className="text-xs text-purple-200 block">Total Hospital Beds</span>
-            <span className="text-xl sm:text-2xl font-black">{totalBedsCount}</span>
-          </div>
-          <div>
-            <span className="text-xs text-purple-200 block">Active Staff Accounts</span>
-            <span className="text-xl sm:text-2xl font-black">{totalStaffCount}</span>
-          </div>
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 mt-5 pt-4 border-t border-white/10 text-center">
+          <div><span className="text-[11px] text-purple-200 block">Hospital Occupancy</span><span className="text-xl font-black">{occPct}%</span></div>
+          <div><span className="text-[11px] text-purple-200 block">Occupied / Beds</span><span className="text-xl font-black font-mono">{totalOccupied}/{totalPlannedBeds}</span></div>
+          <div><span className="text-[11px] text-purple-200 block">ER Active Load</span><span className="text-xl font-black">{erDept?.activePatients ?? 0}</span></div>
+          <div><span className="text-[11px] text-purple-200 block">Staff On Duty</span><span className="text-xl font-black">{totalActiveStaff}</span></div>
+          <div><span className="text-[11px] text-purple-200 block">Critical Alerts</span><span className="text-xl font-black text-rose-400">{criticalAlertsCount}</span></div>
         </div>
       </div>
 
-      {/* Departments Section */}
-      <div className="space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-            <Building2 className="w-5 h-5 text-purple-600 dark:text-purple-400" />
-            Department Directory &amp; Occupancy ({departments.length})
-          </h2>
+      {/* Control Centre Shortcuts */}
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-3 text-xs">
+        {[
+          { label: 'Departments & Modules', path: '/departments', icon: Building2, sub: `${departments.length} departments` },
+          { label: 'User Directory', path: '/staff', icon: Users, sub: `${totalActiveStaff} active users` },
+          { label: '1,500-Bed Census', path: '/census', icon: BedDouble, sub: `${wards.length} ward counters` },
+          { label: 'Patient Master (UHID)', path: '/patient-master', icon: Activity, sub: 'Search & merge' },
+          { label: 'Audit Explorer', path: '/audit', icon: FileText, sub: `${auditLogs.length} recent logs` }
+        ].map((card) => {
+          const Icon = card.icon;
+          return (
+            <button
+              key={card.path}
+              onClick={() => navigate(card.path)}
+              className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-purple-400 text-left space-y-1 transition-all"
+            >
+              <div className="flex items-center justify-between">
+                <Icon className="w-5 h-5 text-purple-600 dark:text-purple-400" />
+                <ArrowRight className="w-3.5 h-3.5 text-slate-400" />
+              </div>
+              <p className="font-bold text-slate-900 dark:text-white pt-1">{card.label}</p>
+              <p className="text-[11px] text-slate-500">{card.sub}</p>
+            </button>
+          );
+        })}
+      </div>
 
-          <div className="relative w-full sm:w-72">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Search specialty, HOD..."
-              className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white min-h-[40px]"
-            />
+      {/* Ward Occupancy Summary (aggregate wardStats only) */}
+      {wards.length > 0 && (
+        <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 border border-slate-200 dark:border-slate-800 space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="font-bold text-sm flex items-center gap-2"><BedDouble className="w-4 h-4 text-medical-600" /> Occupancy by Ward (Top 8)</h2>
+            <button onClick={() => navigate('/census')} className="text-xs font-bold text-medical-600 hover:underline">Full Census →</button>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
+            {wards.slice(0, 8).map((w) => {
+              const pct = w.total > 0 ? Math.min(100, Math.round(((w.occupied || 0) / w.total) * 100)) : 0;
+              return (
+                <div key={w.id} className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/50 space-y-1.5">
+                  <div className="flex justify-between gap-2 font-bold">
+                    <span className="truncate">{w.wardName}</span>
+                    <span className="font-mono">{pct}%</span>
+                  </div>
+                  <div className="h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+                    <div className={`h-full ${pct >= 85 ? 'bg-red-500' : 'bg-medical-600'}`} style={{ width: `${pct}%` }} />
+                  </div>
+                  <p className="text-[10px] text-slate-500 font-mono">Occ: {w.occupied || 0} / {w.total || 0}</p>
+                </div>
+              );
+            })}
           </div>
         </div>
+      )}
 
+      {/* Departments Grid */}
+      <div className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-sm font-bold flex items-center gap-2">
+            <Building2 className="w-4 h-4 text-purple-600" /> Departments ({departments.length})
+          </h2>
+          <button onClick={() => navigate('/departments')} className="text-xs font-bold text-purple-600 hover:underline">
+            Manage Modules →
+          </button>
+        </div>
         {deptsLoading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 animate-pulse">
-            {Array.from({ length: 6 }).map((_, i) => (
-              <div key={i} className="h-44 rounded-2xl bg-slate-200 dark:bg-slate-800" />
-            ))}
-          </div>
+          <div className="h-32 rounded-3xl bg-slate-200 dark:bg-slate-800 animate-pulse" />
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {filteredDepts.map((dept) => (
-              <div
-                key={dept.id}
-                className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs hover:shadow-md transition-shadow"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300">
-                        {dept.code}
-                      </span>
-                      <span className="text-[10px] font-bold text-emerald-600 bg-emerald-100 dark:bg-emerald-950/60 px-2 py-0.5 rounded-full">
-                        {dept.active ? 'Active' : 'Inactive'}
-                      </span>
-                    </div>
-                    <h3 className="font-bold text-sm text-slate-900 dark:text-white mt-1.5">{dept.name}</h3>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">{dept.floor}</p>
-                  </div>
-
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            {departments.slice(0, 9).map((dept) => (
+              <div key={dept.id} className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="px-2 py-0.5 rounded bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300 font-mono font-bold text-[10px]">
+                    {dept.code}
+                  </span>
                   <button
                     onClick={() => {
                       setAssignModalDept(dept);
                       setSelectedHodUid(dept.hodUid || '');
                     }}
-                    className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-purple-600"
-                    title="Assign HOD"
+                    className="text-[10px] font-bold text-medical-600 flex items-center gap-1 hover:underline"
                   >
-                    <UserCog className="w-4 h-4" />
+                    <UserCog className="w-3 h-3" /> Assign HOD
                   </button>
                 </div>
-
-                <div className="mt-3.5 pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2 text-xs">
-                  <div>
-                    <span className="text-slate-400 text-[11px] block">Head of Department (HOD):</span>
-                    <span className="font-semibold text-slate-800 dark:text-slate-200">
-                      {dept.hodName || 'Unassigned'}
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-3 gap-2 pt-1 text-center font-semibold">
-                    <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/60">
-                      <span className="text-[10px] text-slate-400 block">Patients</span>
-                      <span className="text-sm font-bold text-medical-600 dark:text-medical-400">
-                        {dept.activePatients ?? 0}
-                      </span>
-                    </div>
-                    <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/60">
-                      <span className="text-[10px] text-slate-400 block">Beds</span>
-                      <span className="text-sm font-bold text-slate-700 dark:text-slate-200">
-                        {dept.totalBeds ?? 0}
-                      </span>
-                    </div>
-                    <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/60">
-                      <span className="text-[10px] text-slate-400 block">Staff</span>
-                      <span className="text-sm font-bold text-slate-700 dark:text-slate-200">
-                        {dept.staffCount ?? 0}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="pt-1">
-                    <div className="flex justify-between text-[10px] font-semibold text-slate-500 mb-1">
-                      <span>Bed Occupancy</span>
-                      <span>{dept.occupancyRate ?? 0}%</span>
-                    </div>
-                    <div className="w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
-                      <div
-                        className={`h-full rounded-full ${
-                          (dept.occupancyRate ?? 0) > 90
-                            ? 'bg-red-500'
-                            : (dept.occupancyRate ?? 0) > 75
-                            ? 'bg-amber-500'
-                            : 'bg-medical-500'
-                        }`}
-                        style={{ width: `${dept.occupancyRate ?? 0}%` }}
-                      />
-                    </div>
-                  </div>
-                </div>
+                <h3 className="font-bold text-sm text-slate-900 dark:text-white">{dept.name}</h3>
+                <p className="text-[11px] text-slate-500">HOD: {dept.hodName || 'Unassigned'} • Beds: {dept.bedCount ?? dept.totalBeds ?? 0}</p>
+                {dept.criticalAlerts > 0 && (
+                  <p className="text-[10px] font-bold text-red-600 flex items-center gap-1"><AlertTriangle className="w-3 h-3" /> {dept.criticalAlerts} Critical P1</p>
+                )}
               </div>
             ))}
           </div>
         )}
       </div>
 
-      {/* Global Audit Log Snippet */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-xs">
-        <h3 className="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider mb-3 flex items-center gap-2">
-          <FileText className="w-4 h-4 text-purple-600 dark:text-purple-400" />
-          Recent Institutional Audit Logs
-        </h3>
-        <div className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
-          {auditLogs.slice(0, 6).map((log) => (
-            <div key={log.id} className="py-2.5 flex items-start justify-between gap-3">
-              <div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="font-bold text-slate-900 dark:text-white">{log.actorName || log.user}</span>
-                  <span className="text-[10px] px-1.5 py-0.2 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
-                    {log.departmentId}
-                  </span>
-                  <span className="text-[10px] font-mono font-bold text-purple-600 dark:text-purple-400">
-                    {log.action}
-                  </span>
-                </div>
-                <p className="text-slate-600 dark:text-slate-400 mt-0.5">{log.details}</p>
-              </div>
-              <span className="text-[11px] font-mono text-slate-400 shrink-0">
-                {String(log.timestamp || '').substring(11)}
-              </span>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Create Department BottomSheet */}
-      <BottomSheet
-        isOpen={isAddDeptOpen}
-        onClose={() => setIsAddDeptOpen(false)}
-        title="Create New Clinical Specialty / Department"
-        subtitle="Super Admin Institutional Configuration"
-      >
-        <form onSubmit={handleCreateDept} className="space-y-4">
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Department Name *
-              </label>
-              <input
-                type="text"
-                required
-                value={deptName}
-                onChange={(e) => setDeptName(e.target.value)}
-                placeholder="e.g. Neurosurgery"
-                className="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 min-h-[44px]"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Dept Code *
-              </label>
-              <input
-                type="text"
-                required
-                value={deptCode}
-                onChange={(e) => setDeptCode(e.target.value)}
-                placeholder="e.g. NEURO"
-                className="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 min-h-[44px]"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-              Assign Existing Account as HOD (Optional)
-            </label>
-            <select
-              value={hodUid}
-              onChange={(e) => {
-                setHodUid(e.target.value);
-                const found = staff.find((u) => u.uid === e.target.value);
-                if (found) {
-                  setHodName(found.name);
-                  setHodEmail(found.email);
-                }
-              }}
-              className="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 min-h-[44px]"
-            >
-              <option value="">-- Assign Later --</option>
-              {staff
-                .filter((u) => u.active && u.role !== 'superAdmin')
-                .map((u) => (
-                  <option key={u.uid} value={u.uid}>
-                    {u.name} ({u.email})
-                  </option>
-                ))}
+      {/* Add User Modal */}
+      <BottomSheet isOpen={isAddUserOpen} onClose={() => setIsAddUserOpen(false)} title="Create HOD / Consultant / PG / Staff Login">
+        <form onSubmit={handleCreateUser} className="space-y-3 text-xs">
+          <input required placeholder="Full Name *" value={userName} onChange={(e) => setUserName(e.target.value)} className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent min-h-[42px]" />
+          <input required type="email" placeholder="Email *" value={userEmail} onChange={(e) => setUserEmail(e.target.value)} className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent min-h-[42px]" />
+          <input required minLength={6} placeholder="Temporary Password (min 6 chars) *" value={userPassword} onChange={(e) => setUserPassword(e.target.value)} className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent min-h-[42px]" />
+          <div className="grid grid-cols-2 gap-2">
+            <select value={userRole} onChange={(e) => setUserRole(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 min-h-[42px]">
+              <option value="hod">HOD</option>
+              <option value="consultant">Consultant</option>
+              <option value="pg">PG Resident</option>
+              <option value="staff">Staff</option>
+            </select>
+            <select value={userDesignation} onChange={(e) => setUserDesignation(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 min-h-[42px]">
+              {Object.keys(DESIGNATION_PERMISSION_TEMPLATES).map((d) => <option key={d} value={d}>{d}</option>)}
             </select>
           </div>
+          <select value={userDeptId} onChange={(e) => setUserDeptId(e.target.value)} className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 min-h-[42px]">
+            {departments.map((d) => <option key={d.id} value={d.id}>{d.code} — {d.name}</option>)}
+          </select>
+          <button type="submit" disabled={saving} className="w-full py-3 rounded-2xl bg-purple-600 text-white font-bold min-h-[44px]">
+            {saving ? 'Creating...' : 'Create Login'}
+          </button>
+        </form>
+      </BottomSheet>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                HOD Display Name
-              </label>
-              <input
-                type="text"
-                value={hodName}
-                onChange={(e) => setHodName(e.target.value)}
-                placeholder="Dr. Full Name"
-                className="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 min-h-[44px]"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Total Ward Beds
-              </label>
-              <input
-                type="number"
-                value={totalBeds}
-                onChange={(e) => setTotalBeds(e.target.value)}
-                className="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 min-h-[44px]"
-              />
-            </div>
+      {/* Add Dept Modal */}
+      <BottomSheet isOpen={isAddDeptOpen} onClose={() => setIsAddDeptOpen(false)} title="Create Department">
+        <form onSubmit={handleCreateDept} className="space-y-3 text-xs">
+          <input required placeholder="Department Name *" value={deptName} onChange={(e) => setDeptName(e.target.value)} className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent min-h-[42px]" />
+          <div className="grid grid-cols-2 gap-2">
+            <input required placeholder="Code *" value={deptCode} onChange={(e) => setDeptCode(e.target.value.toUpperCase())} className="px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent min-h-[42px]" />
+            <select value={deptType} onChange={(e) => setDeptType(e.target.value)} className="px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 min-h-[42px]">
+              <option value="clinical">clinical</option>
+              <option value="diagnostic">diagnostic</option>
+              <option value="support">support</option>
+              <option value="business">business</option>
+              <option value="admin">admin</option>
+            </select>
           </div>
-
-          <div>
-            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-              Floor / Wing Location
-            </label>
-            <input
-              type="text"
-              value={floor}
-              onChange={(e) => setFloor(e.target.value)}
-              placeholder="e.g. 3rd Floor - Surgical Block"
-              className="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 min-h-[44px]"
-            />
+          <div className="grid grid-cols-2 gap-2">
+            <input type="number" min={0} max={1500} placeholder="Beds" value={totalBeds} onChange={(e) => setTotalBeds(e.target.value)} className="px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent min-h-[42px]" />
+            <input placeholder="Floor" value={floor} onChange={(e) => setFloor(e.target.value)} className="px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent min-h-[42px]" />
           </div>
-
-          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex justify-end gap-3">
-            <button
-              type="button"
-              onClick={() => setIsAddDeptOpen(false)}
-              className="px-4 py-2.5 text-xs font-bold rounded-xl text-slate-500 min-h-[44px]"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="px-5 py-2.5 text-xs font-bold rounded-xl bg-purple-600 hover:bg-purple-700 text-white min-h-[44px] disabled:opacity-60"
-            >
-              {saving ? 'Creating...' : 'Register Department'}
-            </button>
-          </div>
+          <button type="submit" disabled={saving} className="w-full py-3 rounded-2xl bg-purple-600 text-white font-bold min-h-[44px]">
+            {saving ? 'Creating...' : 'Create Department'}
+          </button>
         </form>
       </BottomSheet>
 
       {/* Assign HOD Modal */}
-      <BottomSheet
-        isOpen={!!assignModalDept}
-        onClose={() => setAssignModalDept(null)}
-        title={`Assign HOD: ${assignModalDept?.name || ''}`}
-        subtitle="Updates custom claims and department HOD ownership"
-      >
-        <form onSubmit={handleAssignHod} className="space-y-4">
-          <div>
-            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-              Select Staff Account *
-            </label>
-            <select
-              required
-              value={selectedHodUid}
-              onChange={(e) => setSelectedHodUid(e.target.value)}
-              className="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 min-h-[44px]"
-            >
-              <option value="">-- Choose Doctor --</option>
-              {staff
-                .filter((u) => u.active && u.role !== 'superAdmin')
-                .map((u) => (
-                  <option key={u.uid} value={u.uid}>
-                    {u.name} ({u.departmentId} • {u.email})
-                  </option>
-                ))}
-            </select>
-          </div>
-          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex justify-end gap-3">
-            <button
-              type="button"
-              onClick={() => setAssignModalDept(null)}
-              className="px-4 py-2.5 text-xs font-bold rounded-xl text-slate-500 min-h-[44px]"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="px-5 py-2.5 text-xs font-bold rounded-xl bg-purple-600 text-white min-h-[44px] disabled:opacity-60"
-            >
-              {saving ? 'Assigning...' : 'Confirm HOD Assignment'}
-            </button>
-          </div>
-        </form>
-      </BottomSheet>
-
-      {/* Admin Quick Add HOD / Staff Login Modal */}
-      <BottomSheet
-        isOpen={isAddUserOpen}
-        onClose={() => setIsAddUserOpen(false)}
-        title="Add HOD or Staff Panel Login"
-        subtitle="Create direct login credentials for /hod/login or /staff/login"
-      >
-        <form onSubmit={handleCreateUser} className="space-y-4">
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Portal Access *
-              </label>
-              <select
-                value={userRole}
-                onChange={(e) => setUserRole(e.target.value)}
-                className="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 min-h-[44px]"
-              >
-                <option value="hod">HOD Panel (/hod/login)</option>
-                <option value="staff">Staff Panel (/staff/login)</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Department *
-              </label>
-              <select
-                value={userDeptId}
-                onChange={(e) => setUserDeptId(e.target.value)}
-                className="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 min-h-[44px]"
-              >
-                {departments.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.name} ({d.code})
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Full Name *</label>
-            <input
-              type="text"
-              required
-              value={userName}
-              onChange={(e) => setUserName(e.target.value)}
-              placeholder="e.g. Dr. Deepak Sharma"
-              className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 min-h-[44px]"
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Login Email *</label>
-              <input
-                type="email"
-                required
-                value={userEmail}
-                onChange={(e) => setUserEmail(e.target.value)}
-                placeholder="doctor@indexhospital.org"
-                className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 min-h-[44px]"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Password *</label>
-              <input
-                type="password"
-                required
-                minLength={6}
-                value={userPassword}
-                onChange={(e) => setUserPassword(e.target.value)}
-                placeholder="Min 6 characters"
-                className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 min-h-[44px]"
-              />
-            </div>
-          </div>
-
-          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex justify-end gap-3">
-            <button
-              type="button"
-              onClick={() => setIsAddUserOpen(false)}
-              className="px-4 py-2.5 text-xs font-bold rounded-xl text-slate-500 min-h-[44px]"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="px-5 py-2.5 text-xs font-bold rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white min-h-[44px] disabled:opacity-60"
-            >
-              {saving ? 'Creating...' : `Create ${userRole === 'hod' ? 'HOD' : 'Staff'} Account`}
-            </button>
-          </div>
+      <BottomSheet isOpen={Boolean(assignModalDept)} onClose={() => setAssignModalDept(null)} title={assignModalDept ? `Assign HOD — ${assignModalDept.name}` : 'Assign HOD'}>
+        <form onSubmit={handleAssignHod} className="space-y-3 text-xs">
+          <select required value={selectedHodUid} onChange={(e) => setSelectedHodUid(e.target.value)} className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 min-h-[44px]">
+            <option value="">Select active user...</option>
+            {staff.filter((s) => s.active).map((s) => <option key={s.uid} value={s.uid}>{s.name} ({s.email})</option>)}
+          </select>
+          <button type="submit" disabled={saving} className="w-full py-3 rounded-2xl bg-purple-600 text-white font-bold min-h-[44px]">
+            Assign HOD
+          </button>
         </form>
       </BottomSheet>
     </div>
