@@ -65,6 +65,7 @@ import {
 import { handleIcuAddEntry } from './modules/icu';
 import { handleOtSchedule, handleOtUpdateCase } from './modules/ot';
 import { handleObgAddPartograph, handleObgRecordDelivery, handleObgRegisterAnc } from './modules/obg';
+import { handleLisCreateOrder, handleLisEnterResult, handleLisUpdateSample, handleLisVerifyResult } from './modules/lis';
 
 type RpcHandler = (data: unknown, ctx: RpcContext) => Promise<unknown>;
 
@@ -142,7 +143,12 @@ const ROUTES: Record<string, RpcHandler> = {
   // Phase 5: Labour Room & Obstetrics
   obgRegisterAnc: handleObgRegisterAnc,
   obgAddPartograph: handleObgAddPartograph,
-  obgRecordDelivery: handleObgRecordDelivery
+  obgRecordDelivery: handleObgRecordDelivery,
+  // Phase 6: Laboratory LIS & Microbiology
+  lisCreateOrder: handleLisCreateOrder,
+  lisUpdateSample: handleLisUpdateSample,
+  lisEnterResult: handleLisEnterResult,
+  lisVerifyResult: handleLisVerifyResult
 };
 
 /**
