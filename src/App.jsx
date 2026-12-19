@@ -35,6 +35,7 @@ import { ObgPage } from './modules/obg/ObgPage';
 import { LisPage } from './modules/lis/LisPage';
 import { RisPage } from './modules/ris/RisPage';
 import { BloodBankPage } from './modules/bloodbank/BloodBankPage';
+import { PharmacyPage } from './modules/pharmacy/PharmacyPage';
 
 const ProtectedRoute = ({ children, requiredPermission = null }) => {
   const { isAuthenticated, loading, can } = useAuth();
@@ -104,6 +105,7 @@ export default function App() {
                   <Route path="lis" element={<LisPage />} />
                   <Route path="ris" element={<RisPage />} />
                   <Route path="bloodbank" element={<BloodBankPage />} />
+                  <Route path="pharmacy" element={<PharmacyPage />} />
                   <Route
                     path="departments"
                     element={

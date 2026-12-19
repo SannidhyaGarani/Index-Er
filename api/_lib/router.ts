@@ -68,6 +68,7 @@ import { handleObgAddPartograph, handleObgRecordDelivery, handleObgRegisterAnc }
 import { handleLisCreateOrder, handleLisEnterResult, handleLisUpdateSample, handleLisVerifyResult } from './modules/lis';
 import { handleRisCreateOrder, handleRisScheduleOrder, handleRisSignReport } from './modules/ris';
 import { handleBloodIssueUnit, handleBloodLogReaction, handleBloodRegisterDonation, handleBloodReturnUnit } from './modules/bloodbank';
+import { handlePharmacyDispense, handlePharmacyReceiveGrn, handlePharmacyReturn } from './modules/pharmacy';
 
 type RpcHandler = (data: unknown, ctx: RpcContext) => Promise<unknown>;
 
@@ -159,7 +160,11 @@ const ROUTES: Record<string, RpcHandler> = {
   bloodRegisterDonation: handleBloodRegisterDonation,
   bloodIssueUnit: handleBloodIssueUnit,
   bloodReturnUnit: handleBloodReturnUnit,
-  bloodLogReaction: handleBloodLogReaction
+  bloodLogReaction: handleBloodLogReaction,
+  // Phase 9: Pharmacy
+  pharmacyReceiveGrn: handlePharmacyReceiveGrn,
+  pharmacyDispense: handlePharmacyDispense,
+  pharmacyReturn: handlePharmacyReturn
 };
 
 /**
