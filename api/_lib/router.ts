@@ -70,6 +70,7 @@ import { handleRisCreateOrder, handleRisScheduleOrder, handleRisSignReport } fro
 import { handleBloodIssueUnit, handleBloodLogReaction, handleBloodRegisterDonation, handleBloodReturnUnit } from './modules/bloodbank';
 import { handlePharmacyDispense, handlePharmacyReceiveGrn, handlePharmacyReturn } from './modules/pharmacy';
 import { handleSupportCreateEntry } from './modules/support';
+import { handleFoCreateVisit, handleFoIssuePass, handleFoLogEnquiryOrCall } from './modules/frontoffice';
 
 type RpcHandler = (data: unknown, ctx: RpcContext) => Promise<unknown>;
 
@@ -167,7 +168,11 @@ const ROUTES: Record<string, RpcHandler> = {
   pharmacyDispense: handlePharmacyDispense,
   pharmacyReturn: handlePharmacyReturn,
   // Phase 10: Clinical Support Suite
-  supportCreateEntry: handleSupportCreateEntry
+  supportCreateEntry: handleSupportCreateEntry,
+  // Business Phase 1: Front Office
+  foCreateVisit: handleFoCreateVisit,
+  foIssuePass: handleFoIssuePass,
+  foLogEnquiryOrCall: handleFoLogEnquiryOrCall
 };
 
 /**
