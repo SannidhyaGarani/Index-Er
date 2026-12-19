@@ -66,6 +66,7 @@ import { handleIcuAddEntry } from './modules/icu';
 import { handleOtSchedule, handleOtUpdateCase } from './modules/ot';
 import { handleObgAddPartograph, handleObgRecordDelivery, handleObgRegisterAnc } from './modules/obg';
 import { handleLisCreateOrder, handleLisEnterResult, handleLisUpdateSample, handleLisVerifyResult } from './modules/lis';
+import { handleRisCreateOrder, handleRisScheduleOrder, handleRisSignReport } from './modules/ris';
 
 type RpcHandler = (data: unknown, ctx: RpcContext) => Promise<unknown>;
 
@@ -148,7 +149,11 @@ const ROUTES: Record<string, RpcHandler> = {
   lisCreateOrder: handleLisCreateOrder,
   lisUpdateSample: handleLisUpdateSample,
   lisEnterResult: handleLisEnterResult,
-  lisVerifyResult: handleLisVerifyResult
+  lisVerifyResult: handleLisVerifyResult,
+  // Phase 7: Radiology RIS & Cardiac Diagnostics
+  risCreateOrder: handleRisCreateOrder,
+  risScheduleOrder: handleRisScheduleOrder,
+  risSignReport: handleRisSignReport
 };
 
 /**

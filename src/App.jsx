@@ -33,6 +33,7 @@ import { IcuPage } from './modules/icu/IcuPage';
 import { OtPage } from './modules/ot/OtPage';
 import { ObgPage } from './modules/obg/ObgPage';
 import { LisPage } from './modules/lis/LisPage';
+import { RisPage } from './modules/ris/RisPage';
 
 const ProtectedRoute = ({ children, requiredPermission = null }) => {
   const { isAuthenticated, loading, can } = useAuth();
@@ -100,6 +101,7 @@ export default function App() {
                   <Route path="ot" element={<OtPage />} />
                   <Route path="obg" element={<ObgPage />} />
                   <Route path="lis" element={<LisPage />} />
+                  <Route path="ris" element={<RisPage />} />
                   <Route
                     path="departments"
                     element={
