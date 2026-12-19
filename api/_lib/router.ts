@@ -63,6 +63,7 @@ import {
   handleIpdUpdateClearance
 } from './modules/ipd';
 import { handleIcuAddEntry } from './modules/icu';
+import { handleOtSchedule, handleOtUpdateCase } from './modules/ot';
 
 type RpcHandler = (data: unknown, ctx: RpcContext) => Promise<unknown>;
 
@@ -133,7 +134,10 @@ const ROUTES: Record<string, RpcHandler> = {
   ipdUpdateClearance: handleIpdUpdateClearance,
   ipdFinalizeDischarge: handleIpdFinalizeDischarge,
   // Phase 3: Critical Care
-  icuAddEntry: handleIcuAddEntry
+  icuAddEntry: handleIcuAddEntry,
+  // Phase 4: Operation Theatre
+  otSchedule: handleOtSchedule,
+  otUpdateCase: handleOtUpdateCase
 };
 
 /**

@@ -30,6 +30,7 @@ import { OpdPage } from './modules/opd/OpdPage';
 import { OpdTvQueuePage } from './modules/opd/OpdTvQueuePage';
 import { IpdPage } from './modules/ipd/IpdPage';
 import { IcuPage } from './modules/icu/IcuPage';
+import { OtPage } from './modules/ot/OtPage';
 
 const ProtectedRoute = ({ children, requiredPermission = null }) => {
   const { isAuthenticated, loading, can } = useAuth();
@@ -94,6 +95,7 @@ export default function App() {
                   <Route path="opd" element={<OpdPage />} />
                   <Route path="ipd" element={<IpdPage />} />
                   <Route path="icu" element={<IcuPage />} />
+                  <Route path="ot" element={<OtPage />} />
                   <Route
                     path="departments"
                     element={
