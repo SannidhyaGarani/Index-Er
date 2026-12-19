@@ -64,6 +64,7 @@ import {
 } from './modules/ipd';
 import { handleIcuAddEntry } from './modules/icu';
 import { handleOtSchedule, handleOtUpdateCase } from './modules/ot';
+import { handleObgAddPartograph, handleObgRecordDelivery, handleObgRegisterAnc } from './modules/obg';
 
 type RpcHandler = (data: unknown, ctx: RpcContext) => Promise<unknown>;
 
@@ -137,7 +138,11 @@ const ROUTES: Record<string, RpcHandler> = {
   icuAddEntry: handleIcuAddEntry,
   // Phase 4: Operation Theatre
   otSchedule: handleOtSchedule,
-  otUpdateCase: handleOtUpdateCase
+  otUpdateCase: handleOtUpdateCase,
+  // Phase 5: Labour Room & Obstetrics
+  obgRegisterAnc: handleObgRegisterAnc,
+  obgAddPartograph: handleObgAddPartograph,
+  obgRecordDelivery: handleObgRecordDelivery
 };
 
 /**
