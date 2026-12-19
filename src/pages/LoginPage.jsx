@@ -35,14 +35,14 @@ const PORTAL_META = {
     helper: 'Credentials are created by the Hospital Super Admin.'
   },
   [ROLES.STAFF]: {
-    title: 'Staff Panel Login',
-    subtitle: 'PG Residents, Consultants & ER Nursing Staff',
+    title: 'Clinical & Staff Login',
+    subtitle: 'Consultants, PG Residents, Nurses & Support Staff',
     badge: 'Staff Portal',
     icon: Stethoscope,
     accent: 'from-emerald-600 to-teal-500',
     badgeClass: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
     defaultEmail: '',
-    helper: 'Credentials are created by your HOD or Hospital Super Admin.'
+    helper: 'Credentials are created by your HOD, Consultant, or Super Admin.'
   }
 };
 

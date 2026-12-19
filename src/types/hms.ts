@@ -1,6 +1,24 @@
-export type UserRole = 'superAdmin' | 'hod' | 'staff';
+export type UserRole = 'superAdmin' | 'hod' | 'consultant' | 'pg' | 'staff';
 
-export type StaffDesignation = 'PG' | 'Staff Nurse' | 'Consultant' | 'HOD' | 'Super Admin';
+export type DepartmentType = 'clinical' | 'diagnostic' | 'support' | 'business' | 'admin';
+
+export type StaffDesignation =
+  | 'PG'
+  | 'Nurse'
+  | 'Staff Nurse'
+  | 'Consultant'
+  | 'HOD'
+  | 'Super Admin'
+  | 'Billing Clerk'
+  | 'Pharmacist'
+  | 'Receptionist'
+  | 'Lab Technician'
+  | 'Radiology Technician'
+  | 'MRD Officer'
+  | 'HR Executive'
+  | 'Marketing Executive'
+  | 'IT Support'
+  | string;
 
 export type TriageCategory = 'Red' | 'Orange' | 'Yellow' | 'Green' | 'Black';
 
@@ -29,11 +47,17 @@ export interface UserProfile {
   designation?: StaffDesignation;
   roleTitle?: string;
   qualification?: string;
+  nmcRegNo?: string;
+  employeeId?: string;
+  reportingTo?: string | null;
+  permissions?: string[];
   departmentId: string;
   departmentName?: string;
-  shift?: 'Morning' | 'Evening' | 'Night' | 'All';
+  shift?: 'Morning' | 'Evening' | 'Night' | 'All' | 'Admin';
   active: boolean;
   mustChangePassword?: boolean;
+  lastLoginAt?: any;
+  disabledAt?: any;
   fcmTokens?: string[];
   language?: 'en' | 'hi';
   theme?: 'light' | 'dark';
@@ -48,22 +72,28 @@ export interface Department {
   id: string;
   name: string;
   code: string;
+  type?: DepartmentType;
+  building?: string;
+  floor?: string;
   hodUid?: string | null;
   hodName?: string;
   hodEmail?: string;
   hodMobile?: string;
+  enabledModules?: string[];
+  costCentre?: string;
+  bedCount?: number;
   active: boolean;
   totalBeds?: number;
   staffCount?: number;
   activePatients?: number;
   criticalAlerts?: number;
   occupancyRate?: number;
-  floor?: string;
   settings?: {
     longStayThresholdHours?: number;
     erPrefix?: string;
   };
   createdAt?: any;
+  updatedAt?: any;
 }
 
 export interface PatientVitals {
