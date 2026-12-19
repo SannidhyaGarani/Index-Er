@@ -46,6 +46,14 @@ import {
   handleUpdateAttachmentMeta
 } from './attachments';
 import { handleAddClinicalAddendum, handleCheckOrderSafety } from './clinicalCore/signature';
+import {
+  handleOpdBookAppointment,
+  handleOpdRecordPreVitals,
+  handleOpdSaveConsult,
+  handleOpdSaveRxTemplate,
+  handleOpdUpdateAppointmentStatus,
+  handleOpdUpsertDoctorSchedule
+} from './modules/opd';
 
 type RpcHandler = (data: unknown, ctx: RpcContext) => Promise<unknown>;
 
@@ -100,7 +108,14 @@ const ROUTES: Record<string, RpcHandler> = {
   permanentlyDelete: handlePermanentlyDelete,
   // Shared Clinical Core
   addClinicalAddendum: handleAddClinicalAddendum,
-  checkOrderSafety: handleCheckOrderSafety
+  checkOrderSafety: handleCheckOrderSafety,
+  // Phase 1: OPD
+  opdUpsertDoctorSchedule: handleOpdUpsertDoctorSchedule,
+  opdBookAppointment: handleOpdBookAppointment,
+  opdUpdateAppointmentStatus: handleOpdUpdateAppointmentStatus,
+  opdRecordPreVitals: handleOpdRecordPreVitals,
+  opdSaveConsult: handleOpdSaveConsult,
+  opdSaveRxTemplate: handleOpdSaveRxTemplate
 };
 
 /**

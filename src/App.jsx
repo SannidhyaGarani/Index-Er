@@ -26,6 +26,8 @@ import { ModuleLauncherPage } from './pages/ModuleLauncherPage';
 import { PatientMasterPage } from './pages/PatientMasterPage';
 import { CensusBoardPage } from './pages/CensusBoardPage';
 import { DepartmentsPage } from './pages/DepartmentsPage';
+import { OpdPage } from './modules/opd/OpdPage';
+import { OpdTvQueuePage } from './modules/opd/OpdTvQueuePage';
 
 const ProtectedRoute = ({ children, requiredPermission = null }) => {
   const { isAuthenticated, loading, can } = useAuth();
@@ -72,6 +74,8 @@ export default function App() {
                 <Route path="/temp-admin-signup" element={<TempAdminSignupPage />} />
                 <Route path="/hod/login" element={<LoginPage portalRole={ROLES.HOD} />} />
                 <Route path="/staff/login" element={<LoginPage portalRole={ROLES.STAFF} />} />
+                {/* Public Privacy-Safe Waiting-Room TV Queue (Token Numbers Only, Zero PHI) */}
+                <Route path="/tv/opd/:deptId" element={<OpdTvQueuePage />} />
 
                 <Route
                   path="/"
@@ -85,6 +89,7 @@ export default function App() {
                   <Route path="modules" element={<ModuleLauncherPage />} />
                   <Route path="patient-master" element={<PatientMasterPage />} />
                   <Route path="census" element={<CensusBoardPage />} />
+                  <Route path="opd" element={<OpdPage />} />
                   <Route
                     path="departments"
                     element={
