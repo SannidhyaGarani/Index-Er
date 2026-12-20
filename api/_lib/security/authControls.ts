@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { getApps } from 'firebase-admin/app';
+import { getAppCheck } from 'firebase-admin/app-check';
 import { ensureAdmin, FieldValue } from '../firebaseAdmin';
 import { requireActiveUser, type RpcContext } from '../auth';
 import { writeAuditLog } from '../audit';
@@ -40,8 +42,6 @@ export async function verifyAppCheckIfEnforced(appCheckHeader?: string): Promise
     throw new RpcError('unauthenticated', 'Missing X-Firebase-AppCheck token.', 401);
   }
   ensureAdmin();
-  const { getApps } = await import('firebase-admin/app');
-  const { getAppCheck } = await import('firebase-admin/app-check');
   try {
     await getAppCheck(getApps()[0]).verifyToken(appCheckHeader);
   } catch {

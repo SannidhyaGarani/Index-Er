@@ -1,5 +1,5 @@
 import http from 'node:http';
-import rpcHandler from './rpc';
+import rpcHandler from '../api/_handler';
 
 const PORT = Number(process.env.PORT || 8080);
 

@@ -14,7 +14,7 @@ function localVercelApiPlugin() {
 
       server.middlewares.use('/api/rpc', async (req, res) => {
         try {
-          const mod = await server.ssrLoadModule('/api/rpc.ts');
+          const mod = await server.ssrLoadModule('/api/_handler.ts');
           await mod.default(req, res);
         } catch (err) {
           console.error('[Local /api/rpc error]', err);

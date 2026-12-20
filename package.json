@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "dev:emulator": "vite --mode emulator",
-    "build": "vite build",
+    "build:api": "node scripts/buildApi.mjs",
+    "build": "npm run build:api && vite build",
     "preview": "vite preview",
     "emulators": "firebase emulators:start --import=./emulator-data --export-on-exit",
     "seed": "tsx scripts/seed.ts",
