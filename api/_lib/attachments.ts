@@ -96,10 +96,13 @@ function createS3Client() {
 }
 
 function encryptionParams(kmsKeyId: string) {
+  // Only sign KMS headers into PutObject when an explicit KMS key ID is configured.
+  // Otherwise return {} so the S3 bucket's default encryption (SSE-S3 AES256 or bucket KMS)
+  // applies automatically without causing 403 SignatureDoesNotMatch on browser presigned PUTs.
   if (kmsKeyId) {
     return { ServerSideEncryption: 'aws:kms' as const, SSEKMSKeyId: kmsKeyId };
   }
-  return { ServerSideEncryption: 'aws:kms' as const };
+  return {};
 }
 
 function sanitizeFileName(rawName: string): string {
@@ -303,7 +306,7 @@ export async function handleGetUploadUrl(raw: unknown, ctx: RpcContext) {
     fileName: sanitized,
     mimeType: verifiedMime,
     sizeBytes: data.sizeBytes,
-    encryption: 'aws:kms',
+    encryption: process.env.S3_KMS_KEY_ID?.trim() ? 'aws:kms' : 'bucket-default',
     virusScanStatus: 'pending',
     version: 1,
     versionHistory: [],
@@ -459,7 +462,7 @@ export async function handleInitMultipartUpload(raw: unknown, ctx: RpcContext) {
     mimeType: verifiedMime,
     sizeBytes: data.sizeBytes,
     multipartUploadId: mp.UploadId,
-    encryption: 'aws:kms',
+    encryption: kmsKeyId ? 'aws:kms' : 'bucket-default',
     virusScanStatus: 'pending',
     version: 1,
     versionHistory: [],
